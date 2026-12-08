@@ -9,8 +9,8 @@ This page may name steps by number; code comments, commits and pull requests nev
 | Step | State |
 |---|---|
 | 0. Foundations | Done 2026-12-08 |
-| 1. Pixel renderer on real blocks | Next |
-| 2. Warmth | |
+| 1. Pixel renderer on real blocks | Done 2026-12-08 |
+| 2. Warmth | Next |
 | 3. Life layer | |
 | 4. Zoom levels | |
 | 5. Friends and the huggle | |
@@ -23,15 +23,26 @@ Built: the project's tooling (pnpm, Vite, TypeScript, ESLint, Prettier, Vitest, 
 
 Checked: `pnpm check` passes. `pnpm e2e` finds the sky exactly the palette's sky, and every colour change along a row on a 6-device-pixel boundary (3 CSS pixels at 2× density).
 
-## 1. Pixel renderer on real blocks
+## 1. Pixel renderer on real blocks (done)
 
-- Fetch the test area once and keep it in `data/`, validated by the map format: buildings, heights, roads, parks and shops from OpenStreetMap; footprints, heights and trees from NYC Open Data. Add the stand-in generator that writes the same format.
-- Turn the data into meshes in a Web Worker: buildings squashed and pulled back from the street, roads, sidewalks, the park.
-- Toon lighting in 3–4 steps toward shadow purple; outlines from depth and normals; an optional ordered dither.
+- Fetch the test area once and keep it in `data/`, validated by the map format: buildings, heights, roads, parks and shops from OpenStreetMap; footprints, heights and trees from NYC Open Data.
+- Turn the data into meshes in a Web Worker: buildings squashed, roads, sidewalks, the park.
+- Toon lighting in 3–4 steps toward shadow purple; outlines from depth and normals.
 - The camera snaps to the art-pixel grid, with the leftover fraction applied when scaling up, so panning is smooth and stable. Pan, pinch and wheel zoom, 90° turns.
 - Tune the street scale (see "Scale" in `docs/art-direction.md`) and the pixel size on a phone.
 
 Checks: screenshots wide and close; a shimmer test that pans in fractions of a pixel for 120 frames and finds still scenery unchanged, pixel for pixel; the frame rate over 10 s in Chrome; unit tests of the data cleaning; a local-network address for the owner's phone.
+
+Built: `pnpm map:fetch` writes 832 buildings, 215 roads and paths, 210 parks, plazas and water, 1,319 street trees and 1,083 places; the worker turns them into 34,213 triangles. Outlines darken the near side of a depth step and light the convex side of a crease. Street zoom is 0.15 m per art pixel, three CSS pixels to the art pixel; a screen narrower than 600 CSS pixels gets two, and a street zoom wide enough to show 40 m across.
+
+Checked on an Apple M5 Pro in Chrome: 59.6 fps panning at street zoom and 59.8 fps with the whole map in view, over 10 s each, with one frame over 20 ms in each; 0 pixels changed in 120 frames of panning a third of an art pixel at a time, a test that fails at its first frame when snapping is turned off; colour edges on the art grid, the lit ground in the palette's exact colours, and no grey or black pixel.
+
+Changed from the plan:
+
+- No stand-in generator. Every source answered, and the fetched file is kept in the repository, so nothing needs a made-up city.
+- No dither. Every face is one flat colour, so there is no gradient to dither; it waits for the sky and the night.
+- Buildings are not yet pulled back from the street. Roads are drawn at widths chosen per class, which already reads as wide; pulling back waits for the facades, which decide where the sidewalk ends.
+- Trees and places are fetched but not drawn: they are the decorations of the next step.
 
 ## 2. Warmth
 
@@ -99,4 +110,3 @@ Asked of the owner on 2026-12-08 and not yet answered. Until they are, the work 
 | Outside the test area, what does zooming in show? | The storybook view only: the clouds do not part there |
 | May real New York weather come from the National Weather Service (free, no key, sent only New York's coordinates)? | Weather set by hand |
 | Which licence, if any, does the code take? | None: all rights reserved |
-| Is a GitHub repository wanted, and should it be private? | Local git only, nothing committed |

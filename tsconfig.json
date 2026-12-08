@@ -15,7 +15,8 @@
     "noFallthroughCasesInSwitch": true,
     "noImplicitOverride": true,
     "noUncheckedIndexedAccess": true,
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "node"],
+    "allowImportingTsExtensions": true
   },
-  "include": ["src", "test", "e2e", "*.config.ts"]
+  "include": ["src", "scripts", "test", "e2e", "*.config.ts"]
 }

@@ -20,16 +20,18 @@ The budget is 60 fps in a laptop browser and smooth on a mid-range phone at stre
 
 | Part | Runs as | Owns | Never does |
 |---|---|---|---|
-| **World** (`art/`, `geo/`, `map/`) | Plain TypeScript: in the page, in a worker, or under Node in a test | The palette and models as data, positions, the map format | Import three.js or touch the page |
+| **World** (`art/`, `geo/`, `map/`, `meshing/`) | Plain TypeScript: in the page, in a worker, or under Node in a test | The palette and models as data, positions, the map format, the map turned into triangles | Import three.js or touch the page |
 | **Renderer** (`render/`) | The page's main thread, three.js on WebGL2 | Meshes, materials, the pixel pipeline, the camera | Decide what happens in the world, or hold words a user reads |
 | **Interface** (`ui/`) | DOM over the canvas | Every word on screen, buttons, the map credit | Draw into the 3D scene or import three.js |
 | **Seams** (`platform/`) | Wherever the code that is handed them runs | The clock, frames, timers, randomness, the network | Hold product logic |
 
-`main.ts` builds the seams and wires the parts together.
+`main.ts` builds the seams and wires the parts together. `mapWorker.ts` reads the map file and meshes it in a Web Worker, off the main thread.
 
 ```
 src/          the app
-test/         unit tests (Vitest), one folder per folder of src/, and the test that pins the lint
+scripts/      the data scripts, run by hand under Node: `pnpm map:fetch`
+data/         the map they wrote, GeoJSON under the ODbL; the app reads it and nothing else
+test/         unit tests (Vitest), one folder per folder of src/ and scripts/, and the test that pins the lint
 e2e/          browser tests (Playwright): screenshots, and what only real pixels can show
 docs/         the brief, the art direction, the roadmap, the data sources
 reference/    reference art by other people: git-ignored, never shipped, never copied
@@ -39,14 +41,15 @@ Inside `src/`:
 
 | Folder | Holds |
 |---|---|
-| `platform/` | The seams: `clock.ts`, `frameLoop.ts`, and `random.ts`, which is seeded |
+| `platform/` | The seams: `clock.ts`, `frameLoop.ts`, `random.ts`, which is seeded, and `http.ts` |
 | `art/` | The palette, and later the voxel models as plain data |
 | `geo/` | Longitude and latitude to metres around Washington Square Arch, and back |
-| `map/` | The map format (`schema.ts`): one GeoJSON shape for fetched and generated data alike |
-| `render/` | The pixel pipeline (`pixelRenderer.ts`), the camera, the stand-in scene |
-| `ui/` | All user-facing text (`strings.ts` and `t()`), the overlay, the styles |
+| `map/` | The map format (`schema.ts`): one GeoJSON shape, checked when a file is read |
+| `meshing/` | The map turned into flat-shaded triangles (`mapMesh.ts`): buildings squashed, roads, sidewalks, parks, water |
+| `render/` | The pixel pipeline (`pixelRenderer.ts`), the camera rig (`cameraRig.ts`), the toon material, the map scene |
+| `ui/` | All user-facing text (`strings.ts` and `t()`), the overlay, pointer, wheel and key input, the styles |
 
-**Built:** the pipeline that draws a scene small and scales it up so every art pixel covers a whole number of device pixels; an orthographic camera at 30° pitch; a stand-in scene of four blocks; the map format; the projection; the overlay with the map credit and, in development, a frame-rate readout. **Not built:** the data scripts and `data/`, the stand-in city generator, meshing in a worker, toon lighting, outlines, pixel snapping, pan, zoom and rotate, facades and decorations, people and traffic, the zoom levels, friends, time of day and weather.
+**Built:** the test area fetched from OpenStreetMap and NYC Open Data into `data/`; meshing in a worker; the pipeline that draws a scene small, outlines it from depth and normals, and scales it up so every art pixel covers a whole number of device pixels; toon lighting in four steps toward shadow purple; an orthographic camera at 30° pitch, snapped to the art-pixel grid with the leftover fraction applied when scaling up; pan, pinch and wheel zoom, and quarter turns; the overlay with the map credit and, in development, a frame-rate readout. **Not built:** buildings pulled back from the street, trees and places drawn, facades and decorations, people and traffic, the zoom levels, friends, time of day and weather.
 
 ### Dependency rules
 
@@ -57,14 +60,16 @@ platform/   nothing of src; everything may import it
 art/        nothing of src
 geo/        platform
 map/        geo, platform
-render/     art, map, geo, platform, and three.js
+meshing/    art, map, geo, platform
+render/     art, meshing, map, geo, platform, and three.js
 ui/         art, map, geo, platform
-main.ts     wires the rest; nothing imports it
+main.ts and mapWorker.ts   the entry files: they wire the rest, and nothing imports them
+scripts/    the world code of src/ (art, geo, map, meshing); they may reach the network
 ```
 
-- A new folder of `src/` needs a row in `LAYERS` first. Only `main.ts` sits directly in `src/`.
-- **Only `platform/` may read the clock, draw a random number, schedule a frame or a timer, or reach the network.** That covers `performance`, `Date.now()`, `new Date()`, `Math.random()`, `requestAnimationFrame`, `setTimeout`, `fetch` and three.js's `Clock`. Everything else is handed a clock and a seeded random source, so a given time and seed draw the same frame on every run, which is what makes screenshots comparable. Unit tests follow the same rule.
-- World code (`art/`, `geo/`, `map/`) never imports three.js or touches the page, so the simulation can move into a worker and the logic can be carried to the native app.
+- A new folder of `src/` needs a row in `LAYERS` first. Only the entry files (`ENTRIES`: `main.ts`, `mapWorker.ts`) sit directly in `src/`.
+- **Only `platform/` may read the clock, draw a random number, schedule a frame or a timer, or reach the network.** That covers `performance`, `Date.now()`, `new Date()`, `Math.random()`, `requestAnimationFrame`, `setTimeout`, `fetch` and three.js's `Clock`. Everything else is handed a clock and a seeded random source, so a given time and seed draw the same frame on every run, which is what makes screenshots comparable. Unit tests follow the same rule. The data scripts are the one exception: they run by hand under Node, and fetch.
+- World code (`art/`, `geo/`, `map/`, `meshing/`) never imports three.js or touches the page, so the simulation can move into a worker and the logic can be carried to the native app.
 
 ## Non-negotiables
 
@@ -90,7 +95,8 @@ Breaking any of these is a regression even when tests pass.
 - `pnpm format` rewrites files to the formatter's style.
 - `pnpm dev` serves the app at http://localhost:5173 and reloads it as files change. `pnpm dev --host` also serves it on the local network, to open on a phone on the same Wi-Fi.
 - `pnpm build` builds the app into `dist/`, and `pnpm preview` serves that build.
-- `pnpm e2e` starts the app and runs the browser tests in the installed Google Chrome. They write their screenshots to `screenshots/`.
+- `pnpm e2e` starts the app and runs the browser tests in the installed Google Chrome, one page at a time so the frame-rate test has the GPU to itself. They write their screenshots to `screenshots/`.
+- `pnpm map:fetch` fetches the test area again from OpenStreetMap and NYC Open Data and rewrites `data/washington-square.geojson`. Run it by hand, rarely: the OpenStreetMap API is not for heavy use.
 
 ## Testing
 
@@ -106,7 +112,7 @@ Breaking any of these is a regression even when tests pass.
 | The camera or the pixel pipeline | The browser tests passing, and screenshots before and after |
 | More geometry, agents or render passes | The frame rate before and after, on the same machine |
 | A user-facing string | Its entry in `src/ui/strings.ts`, shown through `t()` |
-| The map format | `src/map/schema.ts`, its test, the fetch scripts and the stand-in generator, changed together |
+| The map format | `src/map/schema.ts`, its test, and the scripts in `scripts/` changed together, and `data/` fetched again |
 | A new data source | Its licence and attribution in `docs/data.md`, its credit on screen if it asks for one, and a small sample for tests |
 | Code adapted from another project | Its licence checked, and its notice in `NOTICE` |
 | A new decoration rule | A test from the tags to the props it places |

@@ -1,0 +1,102 @@
+import type { Page } from "@playwright/test"
+
+/** What the pixel checks need from one screenshot, worked out in the page so megabytes of pixels never cross to Node. */
+export interface ScreenshotSummary {
+  width: number
+  height: number
+  /** Every colour in the picture, as #rrggbb, with how many pixels show it. */
+  colorCounts: Record<string, number>
+  middleRow: string[]
+  middleColumn: string[]
+}
+
+export async function summarize(page: Page, png: Buffer): Promise<ScreenshotSummary> {
+  return page.evaluate(async (base64) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${base64}`
+    await image.decode()
+    const canvas = new OffscreenCanvas(image.width, image.height)
+    const context = canvas.getContext("2d")
+    if (context === null) throw new Error("no 2D context to decode the screenshot with")
+    context.drawImage(image, 0, 0)
+    const { data, width, height } = context.getImageData(0, 0, image.width, image.height)
+    const hexAt = (x: number, y: number): string => {
+      const index = (y * width + x) * 4
+      return `#${[data[index], data[index + 1], data[index + 2]].map((value) => (value ?? 0).toString(16).padStart(2, "0")).join("")}`
+    }
+    const colorCounts: Record<string, number> = {}
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const hex = hexAt(x, y)
+        colorCounts[hex] = (colorCounts[hex] ?? 0) + 1
+      }
+    }
+    const middleRow = Array.from({ length: width }, (_, x) => hexAt(x, Math.floor(height / 2)))
+    const middleColumn = Array.from({ length: height }, (_, y) => hexAt(Math.floor(width / 2), y))
+    return { width, height, colorCounts, middleRow, middleColumn }
+  }, png.toString("base64"))
+}
+
+export interface MovedComparison {
+  compared: number
+  differing: number
+  /** Up to ten differing pixels of the later screenshot, to look at when the count is not zero. */
+  examples: { x: number; y: number; earlier: string; later: string }[]
+}
+
+/** Compares later with earlier moved by (dx, dy) device pixels, over the area both screenshots show. */
+export async function compareMoved(page: Page, earlier: Buffer, later: Buffer, dx: number, dy: number): Promise<MovedComparison> {
+  return page.evaluate(
+    async ({ earlierBase64, laterBase64, dx, dy }) => {
+      const decode = async (base64: string): Promise<ImageData> => {
+        const image = new Image()
+        image.src = `data:image/png;base64,${base64}`
+        await image.decode()
+        const canvas = new OffscreenCanvas(image.width, image.height)
+        const context = canvas.getContext("2d")
+        if (context === null) throw new Error("no 2D context to decode the screenshot with")
+        context.drawImage(image, 0, 0)
+        return context.getImageData(0, 0, image.width, image.height)
+      }
+      const [before, after] = await Promise.all([decode(earlierBase64), decode(laterBase64)])
+      const hex = (data: Uint8ClampedArray, index: number): string =>
+        `#${[data[index], data[index + 1], data[index + 2]].map((value) => (value ?? 0).toString(16).padStart(2, "0")).join("")}`
+      let compared = 0
+      let differing = 0
+      const examples: { x: number; y: number; earlier: string; later: string }[] = []
+      for (let y = Math.max(0, dy); y < Math.min(after.height, before.height + dy); y++) {
+        for (let x = Math.max(0, dx); x < Math.min(after.width, before.width + dx); x++) {
+          const laterIndex = (y * after.width + x) * 4
+          const earlierIndex = ((y - dy) * before.width + (x - dx)) * 4
+          compared++
+          if (
+            after.data[laterIndex] !== before.data[earlierIndex] ||
+            after.data[laterIndex + 1] !== before.data[earlierIndex + 1] ||
+            after.data[laterIndex + 2] !== before.data[earlierIndex + 2]
+          ) {
+            differing++
+            if (examples.length < 10) examples.push({ x, y, earlier: hex(before.data, earlierIndex), later: hex(after.data, laterIndex) })
+          }
+        }
+      }
+      return { compared, differing, examples }
+    },
+    { earlierBase64: earlier.toString("base64"), laterBase64: later.toString("base64"), dx, dy }
+  )
+}
+
+/** Resolves once the page has drawn two more frames, so whatever was asked of the view is on screen. */
+export async function nextFrames(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+}
+
+/** The positions along a line of colours where the colour changes from the one before. */
+export function colorEdges(line: string[]): number[] {
+  return line.flatMap((color, index) => (index > 0 && color !== line[index - 1] ? [index] : []))
+}
+
+/** True for a colour with no hue to speak of: every channel within a few steps of the others. */
+export function isNeutral(hex: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16))
+  return Math.max(r ?? 0, g ?? 0, b ?? 0) - Math.min(r ?? 0, g ?? 0, b ?? 0) <= 6
+}

@@ -1,52 +1,42 @@
-import { expect, type Page, test } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 import { PALETTE } from "../src/art/palette"
-import { devicePixelsPerArtPixel } from "../src/render/pixelRenderer"
+import { cssPixelsPerArtPixel, devicePixelsPerArtPixel } from "../src/render/pixelRenderer"
+import { colorEdges, isNeutral, summarize } from "./screenshots"
 
-/** One row of a PNG screenshot as hex colours, decoded by the page's own image decoder. */
-async function screenshotRow(page: Page, png: Buffer, y: number): Promise<string[]> {
-  return page.evaluate(
-    async ({ base64, row }) => {
-      const image = new Image()
-      image.src = `data:image/png;base64,${base64}`
-      await image.decode()
-      const canvas = new OffscreenCanvas(image.width, image.height)
-      const context = canvas.getContext("2d")
-      if (context === null) {
-        throw new Error("no 2D context to decode the screenshot with")
-      }
-      context.drawImage(image, 0, 0)
-      const data = context.getImageData(0, row, image.width, 1).data
-      const hex: string[] = []
-      for (let index = 0; index < data.length; index += 4) {
-        hex.push(`#${[data[index], data[index + 1], data[index + 2]].map((value) => (value ?? 0).toString(16).padStart(2, "0")).join("")}`)
-      }
-      return hex
-    },
-    { base64: png.toString("base64"), row: y }
-  )
-}
-
-test("draws the stand-in city in whole art pixels under the palette's sky, with the map credit", async ({ page }) => {
+test("draws the real blocks in whole art pixels, in the palette, with the map credit", async ({ page }) => {
   await page.goto("/")
-  await expect(page.locator("#scene[data-first-frame='drawn']")).toBeAttached()
+  await expect(page.locator("#scene[data-map='drawn']")).toBeAttached()
   await expect(page.getByRole("link", { name: "© OpenStreetMap contributors" })).toBeVisible()
-  const png = await page.screenshot({ path: "screenshots/stand-in-city.png" })
+  await expect(page.getByRole("status")).toHaveCount(0)
+  // The credit and the buttons are drawn by the browser with smoothing, so the pixel checks look past them.
+  await page.addStyleTag({ content: "#overlay { visibility: hidden }" })
+  const png = await page.screenshot()
+  const summary = await summarize(page, png)
 
-  const devicePixelRatio = await page.evaluate(() => window.devicePixelRatio)
-  const blockSize = devicePixelsPerArtPixel(devicePixelRatio)
+  const { width, height, devicePixelRatio } = await page.evaluate(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+    devicePixelRatio: window.devicePixelRatio
+  }))
+  const block = devicePixelsPerArtPixel(cssPixelsPerArtPixel(width, height), devicePixelRatio)
 
-  const topRow = await screenshotRow(page, png, 2)
-  expect(topRow[blockSize * 2]).toBe(PALETTE.sky)
+  for (const [name, line] of [
+    ["row", summary.middleRow],
+    ["column", summary.middleColumn]
+  ] as const) {
+    const edges = colorEdges(line)
+    expect(edges.length, `the middle ${name} should cross several surfaces`).toBeGreaterThan(4)
+    const phase = (edges[0] ?? 0) % block
+    expect(
+      edges.filter((edge) => edge % block !== phase),
+      `every colour change along the middle ${name} should fall on the ${block}-device-pixel art grid`
+    ).toEqual([])
+  }
 
-  const middleRow = await screenshotRow(
-    page,
-    png,
-    Math.floor((await page.evaluate(() => window.innerHeight * window.devicePixelRatio)) / 2)
-  )
-  const edges = middleRow.flatMap((color, x) => (x > 0 && color !== middleRow[x - 1] ? [x] : []))
-  expect(edges.length, "the middle row should cross buildings and roads").toBeGreaterThan(4)
-  expect(
-    edges.filter((x) => x % blockSize !== 0),
-    `every colour change should fall on a ${blockSize}-pixel art-pixel boundary`
-  ).toEqual([])
+  // Ground lit from above keeps its palette colour exactly.
+  for (const name of ["sidewalkLilac", "road", "parkGreen"] as const) {
+    expect(summary.colorCounts[PALETTE[name]] ?? 0, `${name} ${PALETTE[name]} should be on screen`).toBeGreaterThan(1000)
+  }
+  const neutral = Object.entries(summary.colorCounts).filter(([hex]) => isNeutral(hex))
+  expect(neutral, "no pixel should be grey or black").toEqual([])
 })

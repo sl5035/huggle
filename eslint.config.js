@@ -4,17 +4,20 @@ import tseslint from "typescript-eslint"
 
 const ROOT = import.meta.dirname
 
-// Each folder of src/ with the folders it may import. Whatever a row leaves out is refused, and so is main.ts,
-// which wires the rest. World code (dom: false) never touches the page, so it also runs in a worker or under Node.
+// Each folder of src/ with the folders it may import. Whatever a row leaves out is refused, and so are the entry
+// files, which wire the rest. World code (dom: false) never touches the page, so it also runs in a worker or under Node.
 const LAYERS = {
   platform: { mayImport: [], dom: true },
   art: { mayImport: [], dom: false },
   geo: { mayImport: ["platform"], dom: false },
   map: { mayImport: ["geo", "platform"], dom: false },
-  render: { mayImport: ["art", "map", "geo", "platform", "three"], dom: true },
+  meshing: { mayImport: ["art", "map", "geo", "platform"], dom: false },
+  render: { mayImport: ["art", "meshing", "map", "geo", "platform", "three"], dom: true },
   ui: { mayImport: ["art", "map", "geo", "platform"], dom: true }
 }
 const FOLDERS = Object.keys(LAYERS)
+// The files a page or a worker starts from: they sit directly in src/ and wire the folders together.
+const ENTRIES = ["main", "mapWorker"]
 
 // Kept in one place: a block that sets no-restricted-syntax again replaces these instead of adding to them.
 const RESTRICTED_SYNTAX = [
@@ -73,7 +76,10 @@ function refusedImports(folder) {
       message: `src/${folder}/ may import only ${mayImport.length > 0 ? mayImport.join(", ") : "its own files"}. See LAYERS in eslint.config.js.`
     })
   }
-  patterns.push({ regex: String.raw`(^|/)\.\./(.*/)?main(\.ts)?$`, message: "Nothing imports main.ts: it wires the rest." })
+  patterns.push({
+    regex: String.raw`(^|/)\.\./(.*/)?(${ENTRIES.join("|")})(\.ts)?$`,
+    message: "Nothing imports an entry file: it wires the rest."
+  })
   if (!mayImport.includes("three")) {
     patterns.push({ regex: "^three(/|$)", message: `src/${folder}/ never imports three.js: only src/render/ draws.` })
   }
@@ -139,11 +145,31 @@ export default tseslint.config(
   },
   {
     files: ["src/*.ts"],
-    ignores: ["src/main.ts"],
+    ignores: ENTRIES.map((entry) => `src/${entry}.ts`),
     rules: {
       "no-restricted-syntax": [
         "error",
-        { selector: "Program", message: "Only main.ts sits directly in src/: put this file in a folder of LAYERS." }
+        {
+          selector: "Program",
+          message: "Only entry files sit directly in src/: put this file in a folder of LAYERS, or add it to ENTRIES."
+        }
+      ]
+    }
+  },
+  {
+    // The data scripts run under Node, by hand: they may fetch and print, and take only the world code of src/.
+    files: ["scripts/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: String.raw`(^|/)src/(${[...FOLDERS.filter((folder) => LAYERS[folder].dom), ...ENTRIES].join("|")})(/|\.ts|$)`,
+              message: "A script takes only the world code of src/: the folders that never touch the page."
+            }
+          ]
+        }
       ]
     }
   },
