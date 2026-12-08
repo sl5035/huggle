@@ -4,15 +4,15 @@ Huggle is a location-sharing app for close friends and couples, where the map is
 
 This repository is the web prototype. It starts in New York, around Washington Square Park and the West Village.
 
-## Status: foundations
+## Status: real blocks, drawn as pixel art
 
 What works today:
 
-- **The pixel pipeline.** A 3D scene is drawn at low resolution and scaled up with hard edges, so each art pixel is a crisp square three CSS pixels wide. Colours come through exactly: the sky on screen is the palette's sky, to the last bit.
-- **A stand-in scene.** Four blocks around a crossing, under an orthographic camera at 30° pitch. There is no real map yet.
-- **The groundwork for the map.** A projection from longitude and latitude to metres around Washington Square Arch, and the one data format that fetched and generated maps will share.
+- **The real neighbourhood.** Washington Square Park, the NYU blocks and the West Village to Seventh Avenue South: 832 buildings at squashed real heights, the streets, the park paths and the fountain, from OpenStreetMap and NYC Open Data. A Web Worker turns them into meshes.
+- **The pixel look.** The city is drawn at low resolution in flat light steps that lean purple, outlined from depth and normals, and scaled up with hard edges: each art pixel is a crisp square three CSS pixels wide, two on a phone.
+- **A camera that never shimmers.** Drag to pan, pinch or scroll to zoom, and turn the view a quarter at a time with the buttons or Q and E. The camera moves in whole art pixels and slides the image by the fraction left over, so panning is smooth and still scenery stays the same pixel for pixel.
 
-Not built yet: the real map data, toon lighting and outlines, panning, zooming and rotating, facades and street details, people and traffic, the zoom levels, friends and huggles, time of day and weather. The plan is in [docs/roadmap.md](docs/roadmap.md).
+Not built yet: facades and street details, trees, people and traffic, the zoom levels, friends and huggles, time of day and weather. The plan is in [docs/roadmap.md](docs/roadmap.md).
 
 ## How it works
 
@@ -30,28 +30,30 @@ pnpm dev            # http://localhost:5173
 pnpm dev --host     # also on your local network, to open on a phone on the same Wi-Fi
 ```
 
-In development, a frame-rate readout shows in the top-right corner.
+Drag to pan, scroll or pinch to zoom, and press Q and E (or the buttons) to turn. The arrow keys pan and + and − zoom. In development, a frame-rate readout shows in the top-right corner.
 
 ## Development
 
 ```bash
-pnpm check    # lint, format check, typecheck and every unit test: run it before every commit
-pnpm e2e      # the browser tests, in Google Chrome; their screenshots land in screenshots/
-pnpm format   # rewrite files to the formatter's style
+pnpm check      # lint, format check, typecheck and every unit test: run it before every commit
+pnpm e2e        # the browser tests, in Google Chrome; their screenshots land in screenshots/
+pnpm format     # rewrite files to the formatter's style
+pnpm map:fetch  # fetch the test area again into data/ (rarely: the OpenStreetMap API is not for heavy use)
 ```
 
 Work is branched from `dev` and merged back into `dev`. `dev` goes to `main` only for a release.
 
 ## Layout
 
-- `src`: the app. `render/` draws, `ui/` holds every word on screen, and `art/`, `geo/` and `map/` are plain data and logic that never touch three.js or the page.
+- `src`: the app. `render/` draws, `ui/` holds every word on screen, and `art/`, `geo/`, `map/` and `meshing/` are plain data and logic that never touch three.js or the page.
+- `scripts`: the data scripts, run by hand. `data`: the map they wrote.
 - `test`: unit tests. `e2e`: browser tests that read the pixels of a real page.
 - `docs`: the brief, the art direction, the roadmap and the data sources.
 - `reference`: reference art by other people, kept out of git.
 
 ## Data and credits
 
-Map data © OpenStreetMap contributors, available under the [Open Database Licence](https://opendatacommons.org/licenses/odbl/). Street trees and building heights from [NYC Open Data](https://opendata.cityofnewyork.us). Neither is in the repository yet; [docs/data.md](docs/data.md) has the sources and what each asks of us.
+Map data © OpenStreetMap contributors, available under the [Open Database Licence](https://opendatacommons.org/licenses/odbl/). Street trees and building heights from [NYC Open Data](https://opendata.cityofnewyork.us). The map in `data/` is derived from both and is available under the ODbL; [docs/data.md](docs/data.md) has the sources and what each asks of us.
 
 ## Documentation
 

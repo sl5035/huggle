@@ -1,11 +1,11 @@
 # Map data
 
-Where Huggle's map comes from, what each source asks of us, and the one format everything is turned into. None of it is fetched yet: the scripts that fetch it come with the first real blocks.
+Where Huggle's map comes from, what each source asks of us, and the one format everything is turned into. `pnpm map:fetch` (`scripts/fetchMap.ts`) fetched the test area on 2026-12-08 into `data/washington-square.geojson`.
 
 ## Rules
 
 - **Fetched by scripts, never by the app.** A script run by hand fetches an area once, cleans it, checks it against the map format, and writes it to `data/`. The app only reads those files.
-- **One format for real and made-up data.** The stand-in generator, for when a source cannot be reached, writes exactly what the fetch scripts write, so real data drops in without a change elsewhere.
+- **One format, checked twice.** The script checks what it writes against the map format, and the app checks the file again when it reads it.
 - **No Google data,** and nothing made from it.
 - **Credit on screen.** "© OpenStreetMap contributors", linked to https://www.openstreetmap.org/copyright, whenever OpenStreetMap data is drawn.
 
@@ -22,9 +22,20 @@ Scene coordinates are metres from the middle of Washington Square Arch (`-73.997
 | OpenStreetMap | Buildings (footprints, `height`, `building:levels`), roads, footways, parks, water, shops and amenities with their tags | ODbL. Credit "© OpenStreetMap contributors". A database derived from it that is used publicly (such as the files in `data/` once the app ships) must be offered under the ODbL too; images drawn from it need only the credit. |
 | NYC Open Data: building footprints (`5zhs-2jue`) | Footprints, `height_roof` and `ground_elevation` in **feet**, `construction_year` (which helps tell a brownstone from a tower) | NYC Open Data terms of use. Free to use; credited anyway. Read the terms again before any public release. |
 | NYC Open Data: Forestry Tree Points (`hn5i-inap`) | Street trees as kept up to date: species (`genusspecies`), trunk diameter (`dbh`), position | As above |
-| NYC Open Data: 2015 Street Tree Census (`uvpi-gqnh`) | The older census, with common names and health. 866 trees in the test area. | As above |
+| NYC Open Data: 2015 Street Tree Census (`uvpi-gqnh`) | Not used: the Forestry points are kept more up to date. The older census has common names and health; 866 trees in the test area. | As above |
 
 Heights in feet are turned into metres (× 0.3048) by the fetch script, so the map format holds metres only.
+
+## What the fetch script keeps
+
+Tested in `test/scripts/` on small files written for the tests.
+
+- **Buildings** whose middle lies inside the test area, kept whole rather than cut at its edge. Height: OpenStreetMap's `height`, else NYC's `height_roof` for the same building (matched on `nycdoitt:bin`), else 3.2 m a level, else 10 m. NYC's `construction_year` becomes `yearBuilt`.
+- **Roads and paths** of the classes drawn, cut at the edge of the area. Sidewalks drawn as footways, crossings and traffic islands are left out (the ground is sidewalk everywhere), and so is anything in a tunnel or below ground.
+- **Areas** tagged as park, garden, playground, grass and the like (`park`), fountains and water (`water`), and squares, pitches and pedestrian areas (`plaza`). A multipolygon is kept only when every one of its ways is closed.
+- **Places**: anything with a `shop`, `amenity`, `tourism`, `leisure`, `historic`, `craft` or `office` tag, as a point; a building with such a tag also gives a place at its middle.
+- **Trees** from the Forestry points that stand whole (`tpstructure` "Full"), with the species and the trunk diameter in centimetres.
+- Only the tags the drawing will read are kept, so the file stays about 1 MB.
 
 ## What answers from here
 

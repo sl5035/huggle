@@ -95,7 +95,7 @@ The starting point to tune against screenshots:
 
 - People and friends about 12 to 16 art pixels tall at street zoom.
 - Street zoom near 0.15 m per art pixel, with characters drawn about 1.5 times real height and buildings squashed to about three quarters of theirs. A five-storey walk-up is then about 75 art pixels tall and a person about 15.
-- A phone's narrow screen may need two CSS pixels per art pixel instead of three, and a slightly wider street zoom.
+- A screen narrower than 600 CSS pixels gets two CSS pixels per art pixel instead of three, and a street zoom wide enough to show 40 m across its narrow side: about 0.2 m per art pixel on a phone 390 CSS pixels wide.
 
 ## Camera
 
