@@ -33,7 +33,7 @@ Tested in `test/scripts/` on small files written for the tests.
 - **Buildings** whose middle lies inside the test area, kept whole rather than cut at its edge. Height: OpenStreetMap's `height`, else NYC's `height_roof` for the same building (matched on `nycdoitt:bin`), else 3.2 m a level, else 10 m. NYC's `construction_year` becomes `yearBuilt`.
 - **Roads and paths** of the classes drawn, cut at the edge of the area. Sidewalks drawn as footways, crossings and traffic islands are left out (the ground is sidewalk everywhere), and so is anything in a tunnel or below ground.
 - **Areas** tagged as park, garden, playground, grass and the like (`park`), fountains and water (`water`), and squares, pitches and pedestrian areas (`plaza`). A multipolygon is kept only when every one of its ways is closed.
-- **Places**: anything with a `shop`, `amenity`, `tourism`, `leisure`, `historic`, `craft` or `office` tag, as a point; a building with such a tag also gives a place at its middle.
+- **Places**: anything with a `shop`, `amenity`, `tourism`, `leisure`, `historic`, `craft` or `office` tag, as a point; a building with such a tag also gives a place at its middle. Subway entrances, street lamps and fire hydrants mapped as points are kept too, so the decoration puts them where they really stand.
 - **Trees** from the Forestry points that stand whole (`tpstructure` "Full"), with the species and the trunk diameter in centimetres.
 - Only the tags the drawing will read are kept, so the file stays about 1 MB.
 

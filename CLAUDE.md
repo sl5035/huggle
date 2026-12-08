@@ -20,7 +20,7 @@ The budget is 60 fps in a laptop browser and smooth on a mid-range phone at stre
 
 | Part | Runs as | Owns | Never does |
 |---|---|---|---|
-| **World** (`art/`, `geo/`, `map/`, `meshing/`) | Plain TypeScript: in the page, in a worker, or under Node in a test | The palette and models as data, positions, the map format, the map turned into triangles | Import three.js or touch the page |
+| **World** (`art/`, `geo/`, `map/`, `decor/`, `meshing/`) | Plain TypeScript: in the page, in a worker, or under Node in a test | The palette and models as data, positions, the map format, the decoration rules, the map turned into triangles | Import three.js or touch the page |
 | **Renderer** (`render/`) | The page's main thread, three.js on WebGL2 | Meshes, materials, the pixel pipeline, the camera | Decide what happens in the world, or hold words a user reads |
 | **Interface** (`ui/`) | DOM over the canvas | Every word on screen, buttons, the map credit | Draw into the 3D scene or import three.js |
 | **Seams** (`platform/`) | Wherever the code that is handed them runs | The clock, frames, timers, randomness, the network | Hold product logic |
@@ -42,14 +42,15 @@ Inside `src/`:
 | Folder | Holds |
 |---|---|
 | `platform/` | The seams: `clock.ts`, `frameLoop.ts`, `random.ts`, which is seeded, and `http.ts` |
-| `art/` | The palette, and later the voxel models as plain data |
+| `art/` | The palette (`palette.ts`), the tones derived from it (`tones.ts`), the props as boxes (`models.ts`), the sign letters (`font.ts`) |
 | `geo/` | Longitude and latitude to metres around Washington Square Arch, and back |
 | `map/` | The map format (`schema.ts`): one GeoJSON shape, checked when a file is read |
-| `meshing/` | The map turned into flat-shaded triangles (`mapMesh.ts`): buildings squashed, roads, sidewalks, parks, water |
+| `decor/` | The decoration rules (`planCity` in `city.ts`): from the map's shapes and tags to a plan of facades, shopfronts, signs, street props, trees, roofs and the arch |
+| `meshing/` | The map and its plan turned into flat-shaded triangles in chunks (`mapMesh.ts`): ground, buildings squashed, walls, props, signs |
 | `render/` | The pixel pipeline (`pixelRenderer.ts`), the camera rig (`cameraRig.ts`), the toon material, the map scene |
 | `ui/` | All user-facing text (`strings.ts` and `t()`), the overlay, pointer, wheel and key input, the styles |
 
-**Built:** the test area fetched from OpenStreetMap and NYC Open Data into `data/`; meshing in a worker; the pipeline that draws a scene small, outlines it from depth and normals, and scales it up so every art pixel covers a whole number of device pixels; toon lighting in four steps toward shadow purple; an orthographic camera at 30° pitch, snapped to the art-pixel grid with the leftover fraction applied when scaling up; pan, pinch and wheel zoom, and quarter turns; the overlay with the map credit and, in development, a frame-rate readout. **Not built:** buildings pulled back from the street, trees and places drawn, facades and decorations, people and traffic, the zoom levels, friends, time of day and weather.
+**Built:** the test area fetched from OpenStreetMap and NYC Open Data into `data/`; meshing in a worker; the pipeline that draws a scene small, outlines it from depth and normals, and scales it up so every art pixel covers a whole number of device pixels; toon lighting in four steps toward shadow purple; an orthographic camera at 16° yaw and 30° pitch, snapped to the art-pixel grid with the leftover fraction applied when scaling up, its corners snapped in the vertex shader so panning never shimmers; pan, pinch and wheel zoom, and quarter turns; buildings pulled back from the street; facades in four styles with windows, doors, cornices and fire escapes; shopfronts with signs and awnings from the map's tags; street trees, benches, lamps, hydrants, subway stairs and lived-in roofs; the first Washington Square Arch; the overlay with the map credit and, in development, a frame-rate readout. **Not built:** people and traffic, the zoom levels, friends, time of day and weather.
 
 ### Dependency rules
 
@@ -60,16 +61,17 @@ platform/   nothing of src; everything may import it
 art/        nothing of src
 geo/        platform
 map/        geo, platform
-meshing/    art, map, geo, platform
+decor/      art, map, geo, platform
+meshing/    art, decor, map, geo, platform
 render/     art, meshing, map, geo, platform, and three.js
 ui/         art, map, geo, platform
 main.ts and mapWorker.ts   the entry files: they wire the rest, and nothing imports them
-scripts/    the world code of src/ (art, geo, map, meshing); they may reach the network
+scripts/    the world code of src/ (art, geo, map, decor, meshing); they may reach the network
 ```
 
 - A new folder of `src/` needs a row in `LAYERS` first. Only the entry files (`ENTRIES`: `main.ts`, `mapWorker.ts`) sit directly in `src/`.
 - **Only `platform/` may read the clock, draw a random number, schedule a frame or a timer, or reach the network.** That covers `performance`, `Date.now()`, `new Date()`, `Math.random()`, `requestAnimationFrame`, `setTimeout`, `fetch` and three.js's `Clock`. Everything else is handed a clock and a seeded random source, so a given time and seed draw the same frame on every run, which is what makes screenshots comparable. Unit tests follow the same rule. The data scripts are the one exception: they run by hand under Node, and fetch.
-- World code (`art/`, `geo/`, `map/`, `meshing/`) never imports three.js or touches the page, so the simulation can move into a worker and the logic can be carried to the native app.
+- World code (`art/`, `geo/`, `map/`, `decor/`, `meshing/`) never imports three.js or touches the page, so the simulation can move into a worker and the logic can be carried to the native app.
 
 ## Non-negotiables
 

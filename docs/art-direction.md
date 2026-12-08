@@ -62,7 +62,7 @@ What Huggle avoids:
 3. Ground floors are shopfronts with oversized, readable signs and awnings. Upper floors have white-framed windows, flower boxes and AC units, and brick walk-ups have fire escapes.
 4. Roofs are lived in: water towers, gardens, laundry, AC units, pigeons, and people at golden hour.
 5. Light falls in three or four flat steps. The darkest step mixes toward shadow purple.
-6. Outlines are one art pixel wide, darkened from the surface's own colour toward shadow purple, never black.
+6. Outlines are one art pixel wide, darkened from the surface's own colour toward shadow purple, never black. Where a crease catches the light, it is lifted in the surface's own hue, never toward cream: a lift toward cream turns blue glass grey.
 7. Something moves in every view, at every zoom.
 8. Every view has a pop of pink or green.
 
@@ -85,7 +85,7 @@ The starting palette from the brief, in `src/art/palette.ts`. Everything on scre
 | shadowPurple | `#5b4a7a` | Shadows and outlines lean toward it |
 | windowGlow | `#ffd27a` | Lit windows and lamps at night |
 
-Still to be derived when facades are built: a deep brick and a buff brick, a slate blue for awnings, and the purple and maroon tones that replace black on fire escapes and bollards.
+The tones in `src/art/tones.ts` are derived from it, each a palette colour mixed part of the way toward another as a painter would: a deep brick and a brownstone (brick toward shadow purple), a buff brick (warm brick toward cream), stone, window glass (sky toward shadow purple), a slate blue for awnings (water toward shadow purple), and the purple-maroon iron that replaces black on fire escapes, railings and doors. Sign letters are cream, deep purple or the window glow.
 
 ## Scale
 
@@ -99,4 +99,4 @@ The starting point to tune against screenshots:
 
 ## Camera
 
-Orthographic, 45° yaw, 30° pitch: lower than true isometric (35.3°), so the view shows more shopfronts and less roof. It turns in 90° steps.
+Orthographic, 16° yaw, 30° pitch: lower than true isometric (35.3°), so the view shows more shopfronts and less roof. Manhattan's street grid runs about 29° off true north, so a 16° yaw looks down the grid's diagonal and shows both the avenues' and the streets' walls; at 45°, one set of walls was seen almost edge on. It turns in 90° steps.
