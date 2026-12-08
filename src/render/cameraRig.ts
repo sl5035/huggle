@@ -5,7 +5,8 @@ import type { ArtSize, SubPixelShift } from "./pixelRenderer"
 
 /** Lower than true isometric (35.3°), so the view shows more shopfronts and less roof. */
 const PITCH_DEGREES = 30
-const FIRST_YAW_DEGREES = 45
+/** Manhattan's streets run about 29° off true north: this looks down the grid's diagonal, so both sets of street walls show. */
+const FIRST_YAW_DEGREES = 16
 const CAMERA_DISTANCE_METERS = 1000
 const TURN_MS = 300
 const ZOOM_LIMITS = { closest: 0.06, farthest: 1.2 }
@@ -135,11 +136,13 @@ export function createCameraRig(start: { focus: GroundPoint; metersPerArtPixel: 
       const along = target.dot(basis.up) / metersPerArtPixel
       const snappedAcross = Math.round(across)
       const snappedAlong = Math.round(along)
+      // Whole art pixels and a fixed distance alone: panning never moves the camera along its view, so every depth
+      // it draws stays the same to the last bit, and no pixel where two surfaces meet can flicker.
       camera.position
-        .copy(target)
+        .set(0, 0, 0)
+        .addScaledVector(basis.right, snappedAcross * metersPerArtPixel)
+        .addScaledVector(basis.up, snappedAlong * metersPerArtPixel)
         .addScaledVector(basis.toCamera, CAMERA_DISTANCE_METERS)
-        .addScaledVector(basis.right, (snappedAcross - across) * metersPerArtPixel)
-        .addScaledVector(basis.up, (snappedAlong - along) * metersPerArtPixel)
       camera.quaternion.setFromRotationMatrix(rotation.makeBasis(basis.right, basis.up, basis.toCamera))
       camera.updateMatrixWorld()
       shift.x = across - snappedAcross

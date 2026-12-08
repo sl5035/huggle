@@ -1,0 +1,362 @@
+import { createProjection, type GroundPoint, WASHINGTON_SQUARE_ARCH } from "../geo/projection"
+import type { MapArea } from "../map/schema"
+import { createRandom } from "../platform/random"
+import { archBlocks, isArch } from "./arch"
+import { facadeLook, facadeParts, facadeStyle, floorsOf, roofProps, squashedHeight, storeysOf } from "./buildings"
+import {
+  createGrid,
+  distanceToRings,
+  distanceToSegment,
+  extentOf,
+  onWall,
+  pointInRings,
+  pullBack,
+  seedOf,
+  twiceSignedArea,
+  wallFrames
+} from "./ground"
+import type { CityPlan, PropPlacement, WallFrame } from "./plan"
+import { SHOPFRONT_FLOOR_METERS, SHOPFRONT_WIDTH, type ShopfrontStyle, shopfrontFor, shopfrontParts } from "./shopfronts"
+import { furnitureFor, isPath, nearestOnSegments, pointsAlong, type RoadSegment, roadWidth, toward, treeProp } from "./street"
+
+/** How far out from a wall the street must begin for the wall to count as a front. */
+const FRONT_REACH_METERS = 8
+const SHOP_REACH_METERS = 25
+const LAMP = { spacing: 30, apart: 12, curb: 0.8 }
+const HYDRANT = { spacing: 85, apart: 40, curb: 0.45 }
+const HOT_DOG_CARTS = 3
+const BIG_PARK_SQUARE_METERS = 3000
+/** How far fronts stand back from where the map puts them, so a narrow street shows past the roofs on its near side. */
+const PULL_BACK_METERS = 4
+
+interface Building {
+  id: string
+  /** The outline and courtyards where the map puts them. */
+  footprint: GroundPoint[][]
+  /** The outline and courtyards as drawn, fronts pulled back from the street. */
+  rings: GroundPoint[][]
+  /** Every wall of the drawn rings, made once so each pass over them sees the same frames. */
+  walls: WallFrame[]
+  heightMeters: number
+  drawnHeight: number
+  yearBuilt: number | undefined
+  tags: Readonly<Record<string, string>>
+}
+
+interface FrontWall {
+  building: Building
+  frame: WallFrame
+  taken: [number, number][]
+  shops: { along: [number, number]; look: ShopfrontStyle }[]
+}
+
+function pointKey(point: GroundPoint): string {
+  return `${Math.round(point.x * 100)},${Math.round(point.z * 100)}`
+}
+
+/** The same key for a wall seen from either building that shares it. */
+function edgeKey(from: GroundPoint, to: GroundPoint): string {
+  const [a, b] = [pointKey(from), pointKey(to)].sort()
+  return `${a}|${b}`
+}
+
+function wallKey(frame: WallFrame): string {
+  return edgeKey(frame.from, frame.to)
+}
+
+/** Every building standing on each wall, by the wall's key: two for a wall neighbours share. */
+function sharedWalls(buildings: readonly Building[]): Map<string, Building[]> {
+  const shared = new Map<string, Building[]>()
+  for (const building of buildings) {
+    for (const frame of building.walls) {
+      const key = wallKey(frame)
+      shared.set(key, [...(shared.get(key) ?? []), building])
+    }
+  }
+  return shared
+}
+
+/** The free stretch of a wall nearest centre that fits a shopfront, or undefined when the wall is full. */
+function freeStretch(wall: FrontWall, centre: number): [number, number] | undefined {
+  const edges = [0.2, ...wall.taken.flat().sort((a, b) => a - b), wall.frame.length - 0.2]
+  let best: [number, number] | undefined
+  for (let index = 0; index < edges.length - 1; index += 2) {
+    const from = edges[index] ?? 0
+    const to = edges[index + 1] ?? 0
+    if (to - from < SHOPFRONT_WIDTH.least) continue
+    const width = Math.min(SHOPFRONT_WIDTH.most, to - from)
+    const middle = Math.min(to - width / 2, Math.max(from + width / 2, centre))
+    const stretch: [number, number] = [middle - width / 2, middle + width / 2]
+    if (best === undefined || Math.abs(middle - centre) < Math.abs((best[0] + best[1]) / 2 - centre)) best = stretch
+  }
+  return best
+}
+
+/** Everything the decoration rules put on an area's map: facades, shopfronts, roofs, street furniture and trees. */
+export function planCity(area: MapArea): CityPlan {
+  const projection = createProjection(WASHINGTON_SQUARE_ARCH)
+  const toGround = ([lon, lat]: readonly [number, number]): GroundPoint => projection.toGround({ lon, lat })
+  const plan: CityPlan = { walls: [], roofs: [], blocks: [], props: [], signs: [] }
+
+  const streets: RoadSegment[] = []
+  const streetLines: { line: GroundPoint[]; halfWidth: number }[] = []
+  const paths: RoadSegment[] = []
+  const pathLines: GroundPoint[][] = []
+  const parks: GroundPoint[][][] = []
+  const buildings: Building[] = []
+  const places: { point: GroundPoint; tags: Readonly<Record<string, string>>; id: string }[] = []
+  const trees: { point: GroundPoint; trunk: number | undefined; id: string }[] = []
+  for (const { properties, geometry } of area.features) {
+    if (properties.kind === "road" && geometry.type === "LineString") {
+      const line = geometry.coordinates.map(toGround)
+      const halfWidth = roadWidth(properties.highway) / 2
+      const target = isPath(properties.highway) ? paths : streets
+      if (isPath(properties.highway)) pathLines.push(line)
+      else if (properties.highway !== "service" && properties.highway !== "pedestrian") streetLines.push({ line, halfWidth })
+      for (let index = 0; index < line.length - 1; index++) {
+        target.push({ from: line[index] as GroundPoint, to: line[index + 1] as GroundPoint, halfWidth })
+      }
+    } else if (properties.kind === "building" && geometry.type === "Polygon") {
+      const rings = geometry.coordinates.map((ring) => ring.map(toGround))
+      const heightMeters = properties.heightMeters
+      buildings.push({
+        id: properties.id,
+        footprint: rings,
+        rings,
+        walls: rings.flatMap((ring, index) => wallFrames(ring, index > 0)),
+        heightMeters,
+        drawnHeight: isArch(properties.tags) ? (heightMeters + squashedHeight(heightMeters)) / 2 : squashedHeight(heightMeters),
+        yearBuilt: properties.yearBuilt,
+        tags: properties.tags
+      })
+    } else if (properties.kind === "area" && properties.use === "park" && geometry.type === "Polygon") {
+      const rings = geometry.coordinates.map((ring) => ring.map(toGround))
+      if (Math.abs(twiceSignedArea(rings[0] ?? [])) / 2 >= BIG_PARK_SQUARE_METERS) parks.push(rings)
+    } else if (properties.kind === "place" && geometry.type === "Point") {
+      places.push({ point: toGround(geometry.coordinates), tags: properties.tags, id: properties.id })
+    } else if (properties.kind === "tree" && geometry.type === "Point") {
+      trees.push({ point: toGround(geometry.coordinates), trunk: properties.trunkDiameterCm, id: properties.id })
+    }
+  }
+
+  const streetGrid = createGrid<RoadSegment>(40)
+  for (const segment of streets) {
+    const { min, max } = extentOf([segment.from, segment.to])
+    streetGrid.add(segment, min, max)
+  }
+  const pathGrid = createGrid<RoadSegment>(40)
+  for (const segment of paths) {
+    const { min, max } = extentOf([segment.from, segment.to])
+    pathGrid.add(segment, min, max)
+  }
+  const onStreet = (point: GroundPoint): boolean =>
+    streetGrid.near(point, 12).some((segment) => distanceToSegment(point, segment.from, segment.to).distance < segment.halfWidth + 0.3)
+
+  // Walls two buildings share are hidden up to the shorter one's height.
+  let shared = sharedWalls(buildings)
+  const hiddenUpTo = (frame: WallFrame, building: Building): number =>
+    Math.max(0, ...(shared.get(wallKey(frame)) ?? []).filter((other) => other !== building).map((other) => other.drawnHeight))
+
+  // A front is a whole wall with a street just beyond it, in the direction it faces.
+  const frontsByBuilding = new Map<Building, FrontWall[]>()
+  const frontGrid = createGrid<FrontWall>(30)
+  for (const building of buildings) {
+    if (isArch(building.tags)) continue
+    const fronts: FrontWall[] = []
+    for (const frame of building.walls) {
+      if (frame.length < 2.5 || hiddenUpTo(frame, building) > 0) continue
+      const middle = onWall(frame, frame.length / 2)
+      const ahead = onWall(frame, frame.length / 2, 2.5)
+      const street = nearestOnSegments(ahead, streetGrid.near(ahead, 25))
+      if (street === undefined || street.distance > street.halfWidth + FRONT_REACH_METERS) continue
+      if ((street.point.x - middle.x) * frame.outward.x + (street.point.z - middle.z) * frame.outward.z <= 0) continue
+      const front: FrontWall = { building, frame, taken: [], shops: [] }
+      fronts.push(front)
+      const { min, max } = extentOf([frame.from, frame.to])
+      frontGrid.add(front, min, max)
+    }
+    frontsByBuilding.set(building, fronts)
+  }
+
+  // Fronts step back from their street; neighbours in a row step back together, so the walls they share still meet.
+  for (const [building, fronts] of frontsByBuilding) {
+    if (fronts.length === 0) continue
+    const frontKeys = new Set(fronts.map(({ frame }) => wallKey(frame)))
+    const movedTo = new Map<string, string>()
+    building.rings = building.footprint.map((ring, index) => {
+      const pulled = pullBack(ring, index > 0, (from, to) => (frontKeys.has(edgeKey(from, to)) ? PULL_BACK_METERS : 0))
+      for (let point = 0; point < ring.length - 1; point++) {
+        const [from, to, newFrom, newTo] = [ring[point], ring[point + 1], pulled[point], pulled[point + 1]] as GroundPoint[]
+        if (from !== undefined && to !== undefined && newFrom !== undefined && newTo !== undefined) {
+          movedTo.set(edgeKey(from, to), edgeKey(newFrom, newTo))
+        }
+      }
+      return pulled
+    })
+    building.walls = building.rings.flatMap((ring, index) => wallFrames(ring, index > 0))
+    const wallsByKey = new Map(building.walls.map((frame) => [wallKey(frame), frame]))
+    for (const front of fronts) front.frame = wallsByKey.get(movedTo.get(wallKey(front.frame)) ?? "") ?? front.frame
+  }
+  shared = sharedWalls(buildings)
+
+  const buildingGrid = createGrid<Building>(40)
+  for (const building of buildings) {
+    const { min, max } = extentOf(building.rings[0] ?? [])
+    buildingGrid.add(building, min, max)
+  }
+  const insideBuilding = (point: GroundPoint): boolean =>
+    buildingGrid.near(point, 0).some((building) => pointInRings(point, building.rings))
+
+  // Each shop takes a stretch of the nearest front, preferring the building it stands in.
+  for (const place of places) {
+    const look = shopfrontFor(place.tags)
+    if (look === undefined) continue
+    const candidates = frontGrid.near(place.point, SHOP_REACH_METERS).filter(({ building }) => building.drawnHeight >= 4)
+    const own = candidates.filter(({ building }) => pointInRings(place.point, building.footprint))
+    const pool = own.length > 0 ? own : candidates
+    let best: { wall: FrontWall; distance: number; centre: number } | undefined
+    for (const wall of pool) {
+      const { distance, point } = distanceToSegment(place.point, wall.frame.from, wall.frame.to)
+      if (distance > SHOP_REACH_METERS || (best !== undefined && distance >= best.distance)) continue
+      const centre = Math.hypot(point.x - wall.frame.from.x, point.z - wall.frame.from.z)
+      best = { wall, distance, centre }
+    }
+    if (best === undefined) continue
+    const stretch = freeStretch(best.wall, best.centre)
+    if (stretch === undefined) continue
+    best.wall.taken.push(stretch)
+    best.wall.shops.push({ along: stretch, look })
+  }
+
+  for (const building of buildings) {
+    const outer = building.rings[0] ?? []
+    if (isArch(building.tags)) {
+      plan.blocks.push(...archBlocks(outer, building.drawnHeight))
+      continue
+    }
+    const random = createRandom(seedOf(building.id))
+    const style = facadeStyle(building.heightMeters, building.yearBuilt, random.next())
+    const look = facadeLook(style, random)
+    const fronts = frontsByBuilding.get(building) ?? []
+    const hasShop = fronts.some((front) => front.shops.length > 0)
+    const height = building.drawnHeight
+    const groundTop = hasShop ? Math.min(SHOPFRONT_FLOOR_METERS, height - 0.3) : Math.min(4.0, Math.max(3.0, height * 0.3))
+    const floors = floorsOf(building.heightMeters, building.tags["building:levels"])
+    const storeys = storeysOf(height, floors, groundTop)
+
+    let mainFront: WallFrame | undefined
+    for (const frame of building.walls) {
+      const bottom = hiddenUpTo(frame, building)
+      if (bottom >= height) continue
+      plan.walls.push({ frame, bottom, top: height, tone: look.wall })
+      // A wall only part hidden is a bare side wall above a lower neighbour.
+      if (bottom > 0) continue
+      const front = fronts.find((candidate) => candidate.frame === frame)
+      if (front !== undefined && (mainFront === undefined || frame.length > mainFront.length)) mainFront = frame
+      const parts = facadeParts({ frame, isFront: front !== undefined, taken: front?.taken ?? [] }, look, storeys, height, random)
+      plan.blocks.push(...parts.blocks)
+      plan.props.push(...parts.props)
+      for (const shop of front?.shops ?? []) {
+        const shopfront = shopfrontParts(frame, shop.along, storeys.groundTop, shop.look)
+        plan.blocks.push(...shopfront.blocks)
+        plan.signs.push(shopfront.sign)
+        plan.props.push(...shopfront.props.filter((placed) => !insideBuilding(placed) && !onStreet(placed)))
+      }
+    }
+    plan.roofs.push({ rings: building.rings, height, tone: look.roof })
+    const roofArea = Math.abs(twiceSignedArea(outer)) / 2
+    const facing = mainFront?.outward ?? building.walls[0]?.outward ?? { x: 0, z: 1 }
+    plan.props.push(...roofProps(building.rings, height, style, floors, roofArea, facing, random))
+  }
+
+  plan.props.push(...trees.map(({ point, trunk, id }) => treeProp(point, trunk, createRandom(seedOf(id)))))
+  plan.props.push(...streetFurniture(places, streetGrid, pathGrid))
+  plan.props.push(...seededAlongStreets(streetLines, plan.props, insideBuilding, onStreet))
+  plan.props.push(...hotDogCarts(pathLines, parks, area.area.name))
+  return plan
+}
+
+function streetFurniture(
+  places: readonly { point: GroundPoint; tags: Readonly<Record<string, string>>; id: string }[],
+  streetGrid: { near(point: GroundPoint, radius: number): RoadSegment[] },
+  pathGrid: { near(point: GroundPoint, radius: number): RoadSegment[] }
+): PropPlacement[] {
+  const props: PropPlacement[] = []
+  for (const { point, tags, id } of places) {
+    const model = furnitureFor(tags)
+    if (model === undefined) continue
+    const random = createRandom(seedOf(id))
+    const angle = random.next() * Math.PI * 2
+    const fallback = { x: Math.sin(angle), z: Math.cos(angle) }
+    const path = nearestOnSegments(point, [...pathGrid.near(point, 8), ...streetGrid.near(point, 20)])
+    // Benches face the path they sit beside; a subway stair runs along its street.
+    const front = path === undefined ? fallback : model === "subwayEntrance" ? path.along : toward(point, path.point, fallback)
+    props.push({ model, x: point.x, y: 0, z: point.z, front, scale: 1 })
+  }
+  return props
+}
+
+/** Lamps and hydrants at a steady spacing along each street, where the map has none of its own nearby. */
+function seededAlongStreets(
+  streets: readonly { line: GroundPoint[]; halfWidth: number }[],
+  placed: readonly PropPlacement[],
+  insideBuilding: (point: GroundPoint) => boolean,
+  onStreet: (point: GroundPoint) => boolean
+): PropPlacement[] {
+  const props: PropPlacement[] = []
+  const lamps = placed.filter(({ model }) => model === "lamp").map(({ x, z }) => ({ x, z }))
+  const hydrants = placed.filter(({ model }) => model === "hydrant").map(({ x, z }) => ({ x, z }))
+  const free = (point: GroundPoint, others: readonly GroundPoint[], apart: number): boolean =>
+    !insideBuilding(point) && !onStreet(point) && others.every((other) => Math.hypot(other.x - point.x, other.z - point.z) >= apart)
+  streets.forEach(({ line, halfWidth }, index) => {
+    for (const { point, along } of pointsAlong(line, LAMP.spacing, LAMP.spacing / 2)) {
+      for (const side of [1, -1]) {
+        const out = { x: -along.z * side, z: along.x * side }
+        const spot = { x: point.x + out.x * (halfWidth + LAMP.curb), z: point.z + out.z * (halfWidth + LAMP.curb) }
+        if (!free(spot, lamps, LAMP.apart)) continue
+        lamps.push(spot)
+        props.push({ model: "lamp", x: spot.x, y: 0, z: spot.z, front: { x: -out.x, z: -out.z }, scale: 1 })
+      }
+    }
+    for (const { point, along } of pointsAlong(line, HYDRANT.spacing, HYDRANT.spacing / 3)) {
+      const side = index % 2 === 0 ? 1 : -1
+      const out = { x: -along.z * side, z: along.x * side }
+      const spot = { x: point.x + out.x * (halfWidth + HYDRANT.curb), z: point.z + out.z * (halfWidth + HYDRANT.curb) }
+      if (!free(spot, hydrants, HYDRANT.apart)) continue
+      hydrants.push(spot)
+      props.push({ model: "hydrant", x: spot.x, y: 0, z: spot.z, front: { x: -out.x, z: -out.z }, scale: 1 })
+    }
+  })
+  return props
+}
+
+/** A few hot dog carts at the gates of the big parks: where a path meets the park's edge. */
+function hotDogCarts(pathLines: readonly GroundPoint[][], parks: readonly GroundPoint[][][], seed: string): PropPlacement[] {
+  const random = createRandom(seedOf(`${seed}/hot dog carts`))
+  const gates: { point: GroundPoint; along: GroundPoint }[] = []
+  for (const line of pathLines) {
+    for (const [end, next] of [
+      [line[0], line[1]],
+      [line.at(-1), line.at(-2)]
+    ] as const) {
+      if (end === undefined || next === undefined) continue
+      if (!parks.some((rings) => distanceToRings(end, rings) < 4)) continue
+      gates.push({ point: end, along: toward(end, next, { x: 0, z: 1 }) })
+    }
+  }
+  const props: PropPlacement[] = []
+  while (props.length < HOT_DOG_CARTS && gates.length > 0) {
+    const [gate] = gates.splice(Math.floor(random.next() * gates.length), 1)
+    if (gate === undefined || props.some(({ x, z }) => Math.hypot(x - gate.point.x, z - gate.point.z) < 50)) continue
+    const side = { x: -gate.along.z, z: gate.along.x }
+    props.push({
+      model: "hotDogCart",
+      x: gate.point.x + side.x * 2.6 + gate.along.x * 3,
+      y: 0,
+      z: gate.point.z + side.z * 2.6 + gate.along.z * 3,
+      front: { x: -side.x, z: -side.z },
+      scale: 1
+    })
+  }
+  return props
+}

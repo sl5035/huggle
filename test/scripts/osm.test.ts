@@ -164,6 +164,27 @@ describe("osmToFeatures", () => {
     ])
   })
 
+  it("keeps subway entrances, street lamps and hydrants as places, and no other street furniture", () => {
+    const { features } = osmToFeatures(
+      [
+        { type: "node", id: 1, lon: -73.998, lat: 40.732, tags: { railway: "subway_entrance" } },
+        { type: "node", id: 2, lon: -73.998, lat: 40.7321, tags: { highway: "street_lamp" } },
+        { type: "node", id: 3, lon: -73.998, lat: 40.7322, tags: { emergency: "fire_hydrant" } },
+        { type: "node", id: 4, lon: -73.998, lat: 40.7323, tags: { highway: "crossing" } },
+        { type: "node", id: 5, lon: -73.998, lat: 40.7324, tags: { railway: "level_crossing" } }
+      ],
+      BBOX,
+      NO_FACTS
+    )
+    expect(
+      features.map((feature) => [feature.properties.id, feature.properties.kind === "place" ? feature.properties.tags : null])
+    ).toEqual([
+      ["node/1", { railway: "subway_entrance" }],
+      ["node/2", { highway: "street_lamp" }],
+      ["node/3", { emergency: "fire_hydrant" }]
+    ])
+  })
+
   it("builds a building with a courtyard from a multipolygon, and skips one with an open member", () => {
     const outer = elements([{ corners: square(-73.999, 40.731, 0.002) }, { corners: square(-73.9985, 40.7315, 0.0005) }])
     const open = elements([{ corners: square(-73.995, 40.731), closed: false }]).map((element) =>

@@ -1,65 +1,71 @@
 import { describe, expect, it } from "vitest"
-import { buildMapMesh, squashedHeight } from "../../src/meshing/mapMesh"
-import { MAP_AREA_SCHEMA } from "../../src/map/schema"
+import { squashedHeight } from "../../src/decor/buildings"
+import { SIGN_KINDS } from "../../src/decor/shopfronts"
+import { buildMapMesh, type SignWords } from "../../src/meshing/mapMesh"
+import { building, madeUpArea, place, rectangle, road } from "../decor/madeUpArea"
 
-describe("squashedHeight", () => {
-  it("keeps low buildings near their height and shortens tall ones much more", () => {
-    expect(squashedHeight(10)).toBeGreaterThan(8)
-    expect(squashedHeight(10)).toBeLessThan(10)
-    expect(squashedHeight(85) / 85).toBeLessThan(0.45)
-    expect(squashedHeight(20)).toBeGreaterThan(squashedHeight(19))
-  })
-})
+const SIGN_WORDS = Object.fromEntries(SIGN_KINDS.map((kind) => [kind, kind.toUpperCase()])) as SignWords
+const CHUNK_METERS = 100
+
+// A street, a building on it with a cafe inside, and a second building over 100 m away, in another chunk.
+const AREA = madeUpArea([
+  road("way/1", "residential", [
+    { x: -90, z: 0 },
+    { x: 90, z: 0 }
+  ]),
+  building("way/10", rectangle(0, -20, 16, -8), 20),
+  building("way/11", rectangle(-80, -40, -70, -30), 9),
+  place("node/20", { x: 4, z: -10 }, { amenity: "cafe" })
+])
 
 describe("buildMapMesh", () => {
-  const area = MAP_AREA_SCHEMA.parse({
-    type: "FeatureCollection",
-    area: { name: "test", bbox: [-73.998, 40.7305, -73.996, 40.7318], sources: ["made up for a test"] },
-    features: [
-      {
-        type: "Feature",
-        geometry: {
-          type: "Polygon",
-          coordinates: [
-            [
-              [-73.9972, 40.7311],
-              [-73.997, 40.7311],
-              [-73.997, 40.7312],
-              [-73.9972, 40.7312],
-              [-73.9972, 40.7311]
-            ]
-          ]
-        },
-        properties: { kind: "building", id: "way/1", heightMeters: 20, tags: {} }
-      },
-      {
-        type: "Feature",
-        geometry: {
-          type: "LineString",
-          coordinates: [
-            [-73.9975, 40.731],
-            [-73.9965, 40.731]
-          ]
-        },
-        properties: { kind: "road", id: "way/2", highway: "residential", tags: {} }
+  const mesh = buildMapMesh(AREA, SIGN_WORDS)
+
+  it("puts the area's corners where the projection does", () => {
+    expect(mesh.bounds.minX).toBeCloseTo(-100, 6)
+    expect(mesh.bounds.maxX).toBeCloseTo(100, 6)
+    expect(mesh.bounds.minZ).toBeCloseTo(-100, 6)
+    expect(mesh.bounds.maxZ).toBeCloseTo(100, 6)
+  })
+
+  it("sorts every triangle into the 100 m cell of the ground its first corner lies in, one chunk a cell", () => {
+    const cells = new Set<string>()
+    for (const { positions, normals, colors } of mesh.chunks) {
+      expect(positions.length % 9).toBe(0)
+      expect(positions.length).toBeGreaterThan(0)
+      expect(normals.length).toBe(positions.length)
+      expect(colors.length).toBe(positions.length)
+      const chunkCells = new Set<string>()
+      for (let index = 0; index < positions.length; index += 9) {
+        chunkCells.add(`${Math.floor((positions[index] ?? 0) / CHUNK_METERS)},${Math.floor((positions[index + 2] ?? 0) / CHUNK_METERS)}`)
       }
-    ]
+      expect(chunkCells.size).toBe(1)
+      const [cell] = chunkCells
+      expect(cells.has(cell ?? "")).toBe(false)
+      cells.add(cell ?? "")
+    }
+    expect(cells.size).toBeGreaterThanOrEqual(4)
   })
 
-  it("puts the area's corners where the projection does, and its building at the drawn height", () => {
-    const { arrays, bounds } = buildMapMesh(area)
-    expect(bounds.minX).toBeLessThan(0)
-    expect(bounds.maxX).toBeGreaterThan(0)
-    expect(bounds.minZ).toBeLessThan(bounds.maxZ)
-    expect(arrays.positions.length % 9).toBe(0)
-    expect(arrays.normals.length).toBe(arrays.positions.length)
-    expect(arrays.colors.length).toBe(arrays.positions.length)
-    let tallest = 0
-    for (let index = 1; index < arrays.positions.length; index += 3) tallest = Math.max(tallest, arrays.positions[index] ?? 0)
-    expect(tallest).toBeCloseTo(squashedHeight(20), 4)
+  it("draws the building's roof at its drawn height", () => {
+    const roofHeight = Math.fround(squashedHeight(20))
+    let roofTriangles = 0
+    for (const { positions, normals } of mesh.chunks) {
+      for (let index = 0; index < positions.length; index += 9) {
+        const flatAtRoof = [1, 4, 7].every((offset) => positions[index + offset] === roofHeight)
+        if (flatAtRoof && normals[index + 1] === 1) roofTriangles++
+      }
+    }
+    expect(roofTriangles).toBeGreaterThanOrEqual(2)
   })
 
-  it("draws the same building in the same colour every time", () => {
-    expect(buildMapMesh(area).arrays.colors).toEqual(buildMapMesh(area).arrays.colors)
+  it("draws the same map in the same triangles and colours every time", () => {
+    const again = buildMapMesh(AREA, SIGN_WORDS)
+    expect(again.chunks).toEqual(mesh.chunks)
+  })
+
+  it("writes the sign's word: a longer word draws more letters", () => {
+    const count = (words: SignWords): number => buildMapMesh(AREA, words).chunks.reduce((sum, chunk) => sum + chunk.positions.length, 0)
+    expect(count({ ...SIGN_WORDS, cafe: "CAFE CAFE" })).toBeGreaterThan(count(SIGN_WORDS))
   })
 })

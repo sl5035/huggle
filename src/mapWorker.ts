@@ -12,9 +12,9 @@ const scope = self as unknown as WorkerScope
 
 async function answer(request: MapRequest): Promise<void> {
   try {
-    const mesh = buildMapMesh(parseMapArea(await fetchJson(request.url)))
-    const { positions, normals, colors } = mesh.arrays
-    scope.postMessage({ kind: "mesh", mesh }, [positions.buffer, normals.buffer, colors.buffer])
+    const mesh = buildMapMesh(parseMapArea(await fetchJson(request.url)), request.signWords)
+    const buffers = mesh.chunks.flatMap(({ positions, normals, colors }) => [positions.buffer, normals.buffer, colors.buffer])
+    scope.postMessage({ kind: "mesh", mesh }, buffers)
   } catch (error) {
     scope.postMessage({ kind: "failed", message: error instanceof Error ? error.message : String(error) })
   }

@@ -1,27 +1,18 @@
 import earcut from "earcut"
+import { GLYPH_HEIGHT, GLYPH_WIDTH, GLYPHS } from "../art/font"
+import type { Model } from "../art/models"
+import type { ToneName } from "../art/tones"
+import { wallFrames } from "../decor/ground"
+import type { PropPlacement, SignPlan, WallBlock, WallFrame } from "../decor/plan"
 import type { GroundPoint } from "../geo/projection"
 import type { LinearColor } from "./color"
 import type { TriangleBuilder, Vec3 } from "./triangles"
 
 const UP: Vec3 = [0, 1, 0]
 const JOINT_SIDES = 8
-
-/** Twice the signed area with east and north as the axes: positive when the ring runs counter-clockwise on a map. */
-function twiceSignedArea(ring: readonly GroundPoint[]): number {
-  let sum = 0
-  for (let index = 0; index < ring.length - 1; index++) {
-    const a = ring[index] as GroundPoint
-    const b = ring[index + 1] as GroundPoint
-    sum += a.x * -b.z - b.x * -a.z
-  }
-  return sum
-}
-
-/** The ring running counter-clockwise on a map for an outline, clockwise for a hole. */
-function oriented(ring: readonly GroundPoint[], isHole: boolean): GroundPoint[] {
-  const counterClockwise = twiceSignedArea(ring) > 0
-  return counterClockwise === isHole ? [...ring].reverse() : [...ring]
-}
+/** Letters smaller than this per font pixel would blur into the board at street zoom, so the board stays blank. */
+const MIN_LETTER_PIXEL_METERS = 0.17
+const MAX_LETTER_PIXEL_METERS = 0.3
 
 /** A flat polygon with holes at height y, facing up. Rings are closed: the last point repeats the first. */
 export function addFlatPolygon(builder: TriangleBuilder, rings: readonly (readonly GroundPoint[])[], y: number, color: LinearColor): void {
@@ -38,40 +29,103 @@ export function addFlatPolygon(builder: TriangleBuilder, rings: readonly (readon
   }
 }
 
-/** Walls from bottom to top along a closed ring, each facing out of the solid the ring outlines. */
-function addWalls(
+function addQuad(builder: TriangleBuilder, a: Vec3, b: Vec3, c: Vec3, d: Vec3, normal: Vec3, color: LinearColor): void {
+  builder.add(a, b, c, normal, color)
+  builder.add(a, c, d, normal, color)
+}
+
+/** The part of a wall from bottom to top, facing out. */
+export function addWall(builder: TriangleBuilder, frame: WallFrame, bottom: number, top: number, color: LinearColor): void {
+  const normal: Vec3 = [frame.outward.x, 0, frame.outward.z]
+  addQuad(
+    builder,
+    [frame.from.x, bottom, frame.from.z],
+    [frame.to.x, bottom, frame.to.z],
+    [frame.to.x, top, frame.to.z],
+    [frame.from.x, top, frame.from.z],
+    normal,
+    color
+  )
+}
+
+interface Axes {
+  origin: Vec3
+  u: Vec3
+  w: Vec3
+}
+
+/**
+ * A box spanning u0..u1 along axes.u, v0..v1 up, and w0..w1 along axes.w, with every face but its bottom, which the
+ * camera never sees, and its back when that is pressed to a wall. With no depth along w it is a flat panel facing w.
+ */
+function addBox(
   builder: TriangleBuilder,
-  ring: readonly GroundPoint[],
-  isHole: boolean,
-  bottom: number,
-  top: number,
-  color: LinearColor
+  { origin, u, w }: Axes,
+  [u0, u1]: readonly [number, number],
+  [v0, v1]: readonly [number, number],
+  [w0, w1]: readonly [number, number],
+  color: LinearColor,
+  backAgainstWall = false
 ): void {
-  const points = oriented(ring, isHole)
-  for (let corner = 0; corner < points.length - 1; corner++) {
-    const p = points[corner] as GroundPoint
-    const q = points[corner + 1] as GroundPoint
-    const east = q.x - p.x
-    const north = p.z - q.z
-    const length = Math.hypot(east, north)
-    if (length === 0) continue
-    // For a ring running counter-clockwise on a map, the outside is on the right of each edge.
-    const normal: Vec3 = [north / length, 0, east / length]
-    builder.add([p.x, bottom, p.z], [q.x, bottom, q.z], [q.x, top, q.z], normal, color)
-    builder.add([p.x, bottom, p.z], [q.x, top, q.z], [p.x, top, p.z], normal, color)
+  const at = (a: number, v: number, c: number): Vec3 => [origin[0] + u[0] * a + w[0] * c, origin[1] + v, origin[2] + u[2] * a + w[2] * c]
+  // A scaled model's axes are longer than a metre; its normals are not.
+  const uLength = Math.hypot(u[0], u[2])
+  const wLength = Math.hypot(w[0], w[2])
+  const front: Vec3 = [w[0] / wLength, 0, w[2] / wLength]
+  const right: Vec3 = [u[0] / uLength, 0, u[2] / uLength]
+  addQuad(builder, at(u0, v0, w1), at(u1, v0, w1), at(u1, v1, w1), at(u0, v1, w1), front, color)
+  if (w0 === w1) return
+  if (!backAgainstWall) addQuad(builder, at(u0, v0, w0), at(u1, v0, w0), at(u1, v1, w0), at(u0, v1, w0), [-front[0], 0, -front[2]], color)
+  addQuad(builder, at(u1, v0, w0), at(u1, v0, w1), at(u1, v1, w1), at(u1, v1, w0), right, color)
+  addQuad(builder, at(u0, v0, w0), at(u0, v0, w1), at(u0, v1, w1), at(u0, v1, w0), [-right[0], 0, -right[2]], color)
+  addQuad(builder, at(u0, v1, w0), at(u1, v1, w0), at(u1, v1, w1), at(u0, v1, w1), UP, color)
+}
+
+function wallAxes(frame: WallFrame): Axes {
+  return { origin: [frame.from.x, 0, frame.from.z], u: [frame.along.x, 0, frame.along.z], w: [frame.outward.x, 0, frame.outward.z] }
+}
+
+export function addBlock(builder: TriangleBuilder, block: WallBlock, color: LinearColor): void {
+  addBox(builder, wallAxes(block.frame), block.along, block.height, block.out, color, block.out[0] === 0)
+}
+
+/** A model at its placement: turned to face its front, scaled about its base. */
+export function addModel(builder: TriangleBuilder, placement: PropPlacement, model: Model, colorOf: (tone: ToneName) => LinearColor): void {
+  const { front, scale } = placement
+  // The model's right, seen from in front of it, is up crossed with its front.
+  const axes: Axes = {
+    origin: [placement.x, placement.y, placement.z],
+    u: [front.z * scale, 0, -front.x * scale],
+    w: [front.x * scale, 0, front.z * scale]
+  }
+  for (const { from, to, tone } of model) {
+    addBox(builder, axes, [from[0], to[0]], [from[1] * scale, to[1] * scale], [from[2], to[2]], colorOf(tone))
   }
 }
 
-/** Walls from the ground to heightMeters along every ring, and a flat roof. */
-export function addExtrudedPolygon(
-  builder: TriangleBuilder,
-  rings: readonly (readonly GroundPoint[])[],
-  heightMeters: number,
-  wallColor: LinearColor,
-  roofColor: LinearColor
-): void {
-  rings.forEach((ring, index) => addWalls(builder, ring, index > 0, 0, heightMeters, wallColor))
-  addFlatPolygon(builder, rings, heightMeters, roofColor)
+/** A sign's word in pixel letters on its board, as large as fits; too small to read, and the board stays blank. */
+export function addSign(builder: TriangleBuilder, sign: SignPlan, word: string, color: LinearColor): void {
+  const letters = [...word.toUpperCase()]
+  const width = sign.along[1] - sign.along[0]
+  const height = sign.height[1] - sign.height[0]
+  const columns = letters.length * (GLYPH_WIDTH + 1) - 1
+  const pixel = Math.min(MAX_LETTER_PIXEL_METERS, height / GLYPH_HEIGHT, width / columns)
+  if (pixel < MIN_LETTER_PIXEL_METERS || letters.length === 0) return
+  const left = sign.along[0] + (width - columns * pixel) / 2
+  const top = sign.height[1] - (height - GLYPH_HEIGHT * pixel) / 2
+  const axes = wallAxes(sign.frame)
+  letters.forEach((letter, index) => {
+    const glyph = GLYPHS[letter]
+    if (glyph === undefined) return
+    glyph.forEach((row, rowIndex) => {
+      // Each run of lit pixels in a row is one panel.
+      for (const run of row.matchAll(/#+/g)) {
+        const start = left + (index * (GLYPH_WIDTH + 1) + run.index) * pixel
+        const v1 = top - rowIndex * pixel
+        addBox(builder, axes, [start, start + run[0].length * pixel], [v1 - pixel, v1], [sign.out, sign.out], color)
+      }
+    })
+  })
 }
 
 /** A flat band widthMeters wide along a line at height y, with a round joint at every point so bends leave no gaps. */
@@ -90,14 +144,15 @@ export function addRibbon(
     if (length === 0) continue
     const sideX = (-(q.z - p.z) / length) * half
     const sideZ = ((q.x - p.x) / length) * half
-    const corners: Vec3[] = [
+    addQuad(
+      builder,
       [p.x + sideX, y, p.z + sideZ],
       [q.x + sideX, y, q.z + sideZ],
       [q.x - sideX, y, q.z - sideZ],
-      [p.x - sideX, y, p.z - sideZ]
-    ]
-    builder.add(corners[0] as Vec3, corners[1] as Vec3, corners[2] as Vec3, UP, color)
-    builder.add(corners[0] as Vec3, corners[2] as Vec3, corners[3] as Vec3, UP, color)
+      [p.x - sideX, y, p.z - sideZ],
+      UP,
+      color
+    )
   }
   for (const point of line) {
     for (let side = 0; side < JOINT_SIDES; side++) {
@@ -132,5 +187,5 @@ export function addSlab(
     { x: minX, z: maxZ }
   ]
   addFlatPolygon(builder, [ring], top, topColor)
-  addWalls(builder, ring, false, bottom, top, sideColor)
+  for (const frame of wallFrames(ring, false)) addWall(builder, frame, bottom, top, sideColor)
 }

@@ -59,9 +59,21 @@ const KEPT_TAGS = new Set([
   "place",
   "man_made",
   "sport",
-  "service"
+  "service",
+  "railway",
+  "emergency"
 ])
 const PLACE_KEYS = ["shop", "amenity", "tourism", "leisure", "historic", "craft", "office"]
+// Street furniture the decoration puts where it really stands, when the map has it.
+const STREET_FURNITURE: readonly (readonly [string, string])[] = [
+  ["railway", "subway_entrance"],
+  ["highway", "street_lamp"],
+  ["emergency", "fire_hydrant"]
+]
+
+function isPlace(tags: Readonly<Record<string, string>>): boolean {
+  return PLACE_KEYS.some((key) => tags[key] !== undefined) || STREET_FURNITURE.some(([key, value]) => tags[key] === value)
+}
 const ROAD_CLASSES = new Set([
   "trunk",
   "primary",
@@ -199,7 +211,7 @@ export function osmToFeatures(elements: readonly OsmElement[], bbox: Bbox, facts
   for (const element of elements) {
     const tags = element.tags ?? {}
     if (element.type === "node") {
-      if (PLACE_KEYS.some((key) => tags[key] !== undefined) && isInside([element.lon, element.lat], bbox)) {
+      if (isPlace(tags) && isInside([element.lon, element.lat], bbox)) {
         features.push({
           type: "Feature",
           geometry: { type: "Point", coordinates: rounded([element.lon, element.lat]) },

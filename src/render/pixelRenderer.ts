@@ -12,8 +12,9 @@ export interface SubPixelShift {
   y: number
 }
 
-// One art pixel drawn all round the visible image, so the image can slide by up to half a pixel either way.
-const MARGIN_ART_PIXELS = 1
+// Art pixels drawn all round the visible image: one so it can slide half a pixel either way, and one more so every
+// pixel that slides into view has its neighbours drawn for the outline pass.
+const MARGIN_ART_PIXELS = 2
 
 /** CSS pixels per art pixel: three on a laptop, two on a phone-sized screen, so the city still fits. */
 export function cssPixelsPerArtPixel(cssWidth: number, cssHeight: number): number {
@@ -30,6 +31,8 @@ export interface PixelRenderer {
   readonly artSize: ArtSize
   /** The size of an art pixel in CSS pixels, for turning drags into art pixels. */
   readonly cssPixelsPerArtPixel: number
+  /** The ground scale of the drawn image, as a uniform the scene's materials share to keep their corners on its grid. */
+  readonly metersPerArtPixel: THREE.IUniform<number>
   resize(cssWidth: number, cssHeight: number, devicePixelRatio: number): void
   /** Sizes an orthographic camera to the drawn image, margin included, at the given ground scale. */
   fitCamera(camera: THREE.OrthographicCamera, metersPerArtPixel: number): void
@@ -40,6 +43,8 @@ const QUAD_VERTEX = "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }"
 
 /** A neighbour this much farther away than the pixel's own surface would reach there outlines the pixel. */
 const OUTLINE_STEP_METERS = 1
+/** A convex edge is lit this many times brighter in its own hue; mixed toward one colour, a blue window turned grey. */
+const HIGHLIGHT_LIFT = 1.5
 
 function fullScreen(material: THREE.ShaderMaterial): THREE.Scene {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
@@ -71,8 +76,7 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
     depthRangeMeters: { value: 1 },
     metersPerArtPixel: { value: 1 },
     worldToView: { value: new THREE.Matrix3() },
-    outlineColor: { value: new THREE.Color(PALETTE.shadowPurple) },
-    highlightColor: { value: new THREE.Color(PALETTE.cream) }
+    outlineColor: { value: new THREE.Color(PALETTE.shadowPurple) }
   }
   const outlineScene = fullScreen(
     new THREE.ShaderMaterial({
@@ -86,7 +90,6 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
         uniform float metersPerArtPixel;
         uniform mat3 worldToView;
         uniform vec3 outlineColor;
-        uniform vec3 highlightColor;
         float depthAt(ivec2 pixel) { return texelFetch(depthImage, pixel, 0).r * depthRangeMeters; }
         vec3 normalAt(ivec2 pixel) { return texelFetch(normalImage, pixel, 0).xyz * 2.0 - 1.0; }
         void main() {
@@ -117,7 +120,7 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
                 dot(normal - neighbourNormal, vec3(1.0)) > 0.1) crease = true;
           }
           if (silhouette) color = mix(color, outlineColor, 0.7);
-          else if (crease) color = mix(color, highlightColor, 0.35);
+          else if (crease) color = min(color * ${HIGHLIGHT_LIFT.toFixed(2)}, vec3(1.0));
           gl_FragColor = vec4(color, 1.0);
         }
       `,
@@ -159,6 +162,7 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
     get cssPixelsPerArtPixel() {
       return cssPerArt
     },
+    metersPerArtPixel: outlineUniforms.metersPerArtPixel,
     resize(cssWidth, cssHeight, devicePixelRatio) {
       renderer.setPixelRatio(devicePixelRatio)
       renderer.setSize(cssWidth, cssHeight, false)

@@ -11,7 +11,7 @@ function onScreen(camera: THREE.Camera, point: THREE.Vector3): { x: number; y: n
 }
 
 describe("viewBasis", () => {
-  it.each([45, 135, 225, 315])("gives unit axes at right angles at yaw %i°", (yaw) => {
+  it.each([16, 106, 196, 286])("gives unit axes at right angles at yaw %i°", (yaw) => {
     const { right, up, toCamera } = viewBasis(yaw)
     for (const axis of [right, up, toCamera]) expect(axis.length()).toBeCloseTo(1, 12)
     expect(right.dot(up)).toBeCloseTo(0, 12)
@@ -34,11 +34,21 @@ describe("createCameraRig", () => {
     const shift = rig.update(0)
     expect(Math.abs(shift.x)).toBeLessThanOrEqual(0.5)
     expect(Math.abs(shift.y)).toBeLessThanOrEqual(0.5)
-    const basis = viewBasis(45)
+    const basis = viewBasis(16)
     const across = rig.camera.position.dot(basis.right) / METERS_PER_ART_PIXEL
     const along = rig.camera.position.dot(basis.up) / METERS_PER_ART_PIXEL
     expect(across - Math.round(across)).toBeCloseTo(0, 6)
     expect(along - Math.round(along)).toBeCloseTo(0, 6)
+  })
+
+  it("never moves the camera along its view while panning, so every depth it draws stays the same", () => {
+    const rig = createCameraRig({ focus: { x: 0, z: 0 }, metersPerArtPixel: METERS_PER_ART_PIXEL })
+    const toCamera = viewBasis(16).toCamera
+    rig.update(0)
+    const before = rig.camera.position.dot(toCamera)
+    rig.drag(310.4, -127.7)
+    rig.update(0)
+    expect(rig.camera.position.dot(toCamera)).toBeCloseTo(before, 9)
   })
 
   it("moves the ground with a drag: the point under the centre ends up where the pointer took it", () => {
@@ -56,11 +66,11 @@ describe("createCameraRig", () => {
 
   it("zooms around the point asked for, which stays where it was on screen", () => {
     const rig = createCameraRig({ focus: { x: 3, z: 7 }, metersPerArtPixel: METERS_PER_ART_PIXEL })
-    const offset = groundOffset(viewBasis(45), 40, -25, METERS_PER_ART_PIXEL)
+    const offset = groundOffset(viewBasis(16), 40, -25, METERS_PER_ART_PIXEL)
     const groundUnderPointer = { x: 3 + offset.x, z: 7 + offset.z }
     rig.zoom(2, 40, -25)
     expect(rig.metersPerArtPixel).toBeCloseTo(0.3, 12)
-    const after = groundOffset(viewBasis(45), 40, -25, rig.metersPerArtPixel)
+    const after = groundOffset(viewBasis(16), 40, -25, rig.metersPerArtPixel)
     expect(rig.focus.x + after.x).toBeCloseTo(groundUnderPointer.x, 9)
     expect(rig.focus.z + after.z).toBeCloseTo(groundUnderPointer.z, 9)
   })
@@ -73,8 +83,8 @@ describe("createCameraRig", () => {
     const halfway = rig.camera.getWorldDirection(new THREE.Vector3())
     rig.update(1300)
     const done = rig.camera.getWorldDirection(new THREE.Vector3())
-    expect(done.dot(viewBasis(135).toCamera)).toBeCloseTo(-1, 9)
-    expect(halfway.dot(viewBasis(90).toCamera)).toBeCloseTo(-1, 9)
+    expect(done.dot(viewBasis(106).toCamera)).toBeCloseTo(-1, 9)
+    expect(halfway.dot(viewBasis(61).toCamera)).toBeCloseTo(-1, 9)
     expect(rig.focus).toEqual({ x: 20, z: -10 })
   })
 

@@ -11,7 +11,8 @@ const LAYERS = {
   art: { mayImport: [], dom: false },
   geo: { mayImport: ["platform"], dom: false },
   map: { mayImport: ["geo", "platform"], dom: false },
-  meshing: { mayImport: ["art", "map", "geo", "platform"], dom: false },
+  decor: { mayImport: ["art", "map", "geo", "platform"], dom: false },
+  meshing: { mayImport: ["art", "decor", "map", "geo", "platform"], dom: false },
   render: { mayImport: ["art", "meshing", "map", "geo", "platform", "three"], dom: true },
   ui: { mayImport: ["art", "map", "geo", "platform"], dom: true }
 }

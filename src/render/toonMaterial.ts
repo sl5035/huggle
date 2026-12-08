@@ -3,23 +3,30 @@ import { PALETTE } from "../art/palette"
 
 /**
  * Flat colour in four steps of light, the darker steps mixed toward shadow purple. It also writes each pixel's
- * normal to a second image, for the outline pass.
+ * normal to a second image, for the outline pass. metersPerArtPixel is shared with the renderer that sets it.
  */
-export function createToonMaterial(sunDirection: THREE.Vector3): THREE.ShaderMaterial {
+export function createToonMaterial(sunDirection: THREE.Vector3, metersPerArtPixel: THREE.IUniform<number>): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
     vertexColors: true,
     uniforms: {
       sunDirection: { value: sunDirection.clone().normalize() },
-      shadowColor: { value: new THREE.Color(PALETTE.shadowPurple) }
+      shadowColor: { value: new THREE.Color(PALETTE.shadowPurple) },
+      metersPerArtPixel
     },
+    // Corners go on a sixteenth-pixel grid set by the camera's turn alone, then move by its whole pixels exactly: the
+    // GPU's own rounding of a 32-bit camera position would otherwise tip the odd corner differently every frame.
     vertexShader: `
+      uniform float metersPerArtPixel;
       out vec3 surfaceColor;
       out vec3 surfaceNormal;
       void main() {
         surfaceColor = color;
         surfaceNormal = normal;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec3 turned = mat3(modelViewMatrix) * position;
+        vec3 moved = modelViewMatrix[3].xyz;
+        vec2 art = floor(turned.xy / metersPerArtPixel * 16.0 + 0.5) / 16.0 + round(moved.xy / metersPerArtPixel);
+        gl_Position = projectionMatrix * vec4(art * metersPerArtPixel, turned.z + moved.z, 1.0);
       }
     `,
     fragmentShader: `
