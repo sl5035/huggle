@@ -8,8 +8,8 @@ const DARKEST_SHARE = 0.02
 
 /** The page with the town held still at one on a Wednesday afternoon, so each view is the same on every run. */
 const LIVELY = "/?still&date=2026-06-10&hour=13"
-/** The page with the map alone: people wear dark browns and reds that are colours, not shadows. */
-const EMPTY = "/?empty"
+/** The map alone at the same moment: people wear dark browns and reds that are colours, not shadows. */
+const EMPTY = "/?empty&date=2026-06-10&hour=13"
 
 async function open(page: Page, address: string): Promise<void> {
   await page.goto(address)
