@@ -1,9 +1,14 @@
 import mapUrl from "../data/washington-square.geojson?url"
 import { SIGN_KINDS } from "./decor/shopfronts"
+import { newYorkHour } from "./life/busyness"
+import { createRegion } from "./life/region"
+import { parseLifeSettings } from "./life/settings"
+import { createTown, type Town } from "./life/town"
 import type { MapRequest, MapResponse } from "./meshing/messages"
-import { createSystemClock } from "./platform/clock"
+import { createSystemClock, createWallClock } from "./platform/clock"
 import { startFrameLoop } from "./platform/frameLoop"
 import { createCameraRig, streetMetersPerArtPixel } from "./render/cameraRig"
+import type { LifeLayer } from "./render/lifeLayer"
 import { createEmptyScene, createMapScene } from "./render/mapScene"
 import { createPixelRenderer } from "./render/pixelRenderer"
 import { listenForViewInput } from "./ui/input"
@@ -11,8 +16,16 @@ import { mountOverlay } from "./ui/overlay"
 import { t } from "./ui/strings"
 import "./ui/style.css"
 
+/** The town is the same on every run: the same people, cars and pigeons in the same places. */
+const TOWN_SEED = 1
+/** A long pause, such as a hidden tab, moves the town on by no more than this. */
+const LONGEST_STEP_SECONDS = 0.1
+const HOUR_EVERY_MS = 10_000
+
 function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
   const clock = createSystemClock()
+  const wallClock = createWallClock()
+  const settings = parseLifeSettings(window.location.search)
   const pixels = createPixelRenderer(canvas)
   const resize = (): void => pixels.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio)
   resize()
@@ -24,6 +37,11 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
   })
   let scene = createEmptyScene()
   let mapDrawn = false
+  let life: { town: Town; layer: LifeLayer } | undefined
+  const view = createRegion()
+  let lastFrameMs: number | undefined
+  let hour = settings.hour ?? newYorkHour(wallClock.epochMs())
+  let hourReadMs = 0
 
   const overlay = mountOverlay(overlayRoot, {
     showFrameRate: import.meta.env.DEV,
@@ -40,7 +58,9 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
   worker.onmessage = (event: MessageEvent<MapResponse>) => {
     const response = event.data
     if (response.kind === "mesh") {
-      scene = createMapScene(response.mesh, pixels.metersPerArtPixel)
+      const map = createMapScene(response.mesh, pixels.metersPerArtPixel)
+      scene = map.scene
+      if (!settings.empty) life = { town: createTown(response.town, TOWN_SEED), layer: map.life }
       rig.limitTo(response.mesh.bounds)
       overlay.mapLoaded()
     } else {
@@ -54,6 +74,21 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
 
   startFrameLoop(clock, (timeMs) => {
     const shift = rig.update(timeMs)
+    if (life !== undefined) {
+      if (settings.hour === undefined && timeMs - hourReadMs > HOUR_EVERY_MS) {
+        hour = newYorkHour(wallClock.epochMs())
+        hourReadMs = timeMs
+      }
+      const stepSeconds = settings.still || lastFrameMs === undefined ? 0 : Math.min(LONGEST_STEP_SECONDS, (timeMs - lastFrameMs) / 1000)
+      life.town.update(stepSeconds, rig.groundInView(pixels.artSize, view), hour)
+      life.layer.draw(life.town.figures, life.town.figureCount)
+      const { stats } = life.town
+      // Tests read these: how many people and cars are simulated, and how many are beyond the margin (none).
+      if (canvas.dataset["walkers"] !== `${stats.walkers}`) canvas.dataset["walkers"] = `${stats.walkers}`
+      if (canvas.dataset["cars"] !== `${stats.cars}`) canvas.dataset["cars"] = `${stats.cars}`
+      if (canvas.dataset["outside"] !== `${stats.outside}`) canvas.dataset["outside"] = `${stats.outside}`
+    }
+    lastFrameMs = timeMs
     pixels.fitCamera(rig.camera, rig.metersPerArtPixel)
     pixels.render(scene, rig.camera, shift)
     overlay.frameDrawn(timeMs)

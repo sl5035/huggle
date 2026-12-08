@@ -26,6 +26,9 @@ function umbrella(half: number, bottom: number, top: number, first: ToneName, se
   ]
 }
 
+/** The top of a bench's seat, where the life of the streets sits people down. */
+export const BENCH_SEAT_METERS = 0.56
+
 /**
  * Huggle's street furniture and roof clutter, drawn a little larger than life so it reads at street zoom.
  * Wall-mounted models have their back at z = 0, against the wall.
@@ -45,7 +48,7 @@ export const MODELS = {
   bench: [
     box(-0.8, 0, -0.22, -0.68, 0.45, 0.22, "iron"),
     box(0.68, 0, -0.22, 0.8, 0.45, 0.22, "iron"),
-    box(-0.9, 0.45, -0.25, 0.9, 0.56, 0.28, "wood"),
+    box(-0.9, 0.45, -0.25, 0.9, BENCH_SEAT_METERS, 0.28, "wood"),
     box(-0.9, 0.56, -0.32, 0.9, 1.05, -0.22, "wood")
   ],
   wasteBasket: [box(-0.26, 0, -0.26, 0.26, 0.8, 0.26, "basketGreen"), box(-0.3, 0.8, -0.3, 0.3, 0.9, 0.3, "iron")],
@@ -157,6 +160,18 @@ export const MODELS = {
     box(-0.9, 2.2, -0.9, 0.9, 3.4, 0.9, "leafDark"),
     box(-0.75, 3.4, -0.75, 0.75, 4.6, 0.75, "leaf"),
     box(-0.45, 4.6, -0.45, 0.45, 5.6, 0.45, "leafLight")
+  ],
+  // Lights on a pole at the curb, facing the cars that come; which lamp is lit is drawn with the life of the streets.
+  trafficLight: [
+    box(-0.1, 0, -0.1, 0.1, 3.6, 0.1, "iron"),
+    box(-0.22, 2.55, -0.2, 0.22, 3.6, 0.16, "iron"),
+    box(-0.3, 3.6, -0.3, 0.3, 3.68, 0.3, "iron")
+  ],
+  // Two posts and a line on a roof; the washing on it is drawn with the life of the streets.
+  laundryLine: [
+    box(-1.8, 0, -0.06, -1.66, 1.9, 0.06, "wood"),
+    box(1.66, 0, -0.06, 1.8, 1.9, 0.06, "wood"),
+    box(-1.8, 1.8, -0.04, 1.8, 1.88, 0.04, "trim")
   ]
 } as const satisfies Readonly<Record<string, Model>>
 

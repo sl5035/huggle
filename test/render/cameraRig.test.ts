@@ -96,3 +96,25 @@ describe("createCameraRig", () => {
     expect(Math.abs(rig.focus.z)).toBeLessThanOrEqual(50)
   })
 })
+
+describe("groundInView", () => {
+  it("bounds the ground under every corner of the screen, and no more", () => {
+    const rig = createCameraRig({ focus: { x: 12, z: -5 }, metersPerArtPixel: METERS_PER_ART_PIXEL })
+    rig.update(0)
+    const artSize = { width: 427, height: 267 }
+    const bounds = rig.groundInView(artSize, { minX: 0, maxX: 0, minZ: 0, maxZ: 0 })
+    const basis = viewBasis(16)
+    const corners = [-1, 1].flatMap((right) =>
+      [-1, 1].map((up) => groundOffset(basis, (right * artSize.width) / 2, (up * artSize.height) / 2, METERS_PER_ART_PIXEL))
+    )
+    const xs = corners.map(({ x }) => 12 + x)
+    const zs = corners.map(({ z }) => -5 + z)
+    expect(bounds.minX).toBeCloseTo(Math.min(...xs), 9)
+    expect(bounds.maxX).toBeCloseTo(Math.max(...xs), 9)
+    expect(bounds.minZ).toBeCloseTo(Math.min(...zs), 9)
+    expect(bounds.maxZ).toBeCloseTo(Math.max(...zs), 9)
+    // Half of 427 pixels across and of 267 up the screen, turned 16° on the ground: 42 m and 47 m.
+    expect((bounds.maxX - bounds.minX) / 2).toBeCloseTo(32.025 * Math.cos((16 * Math.PI) / 180) + 40.05 * Math.sin((16 * Math.PI) / 180), 9)
+    expect((bounds.maxZ - bounds.minZ) / 2).toBeCloseTo(32.025 * Math.sin((16 * Math.PI) / 180) + 40.05 * Math.cos((16 * Math.PI) / 180), 9)
+  })
+})

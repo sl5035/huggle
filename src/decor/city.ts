@@ -15,8 +15,10 @@ import {
   twiceSignedArea,
   wallFrames
 } from "./ground"
-import { roadMarkings, type StreetLine } from "./markings"
-import type { CityPlan, PropPlacement, WallFrame } from "./plan"
+import { roadMarkings } from "./markings"
+import type { Oneway, StreetLine } from "./network"
+import { streetNetwork } from "./network"
+import type { CityPlan, PropPlacement, TownPlan, WallFrame } from "./plan"
 import { SHOPFRONT_FLOOR_METERS, SHOPFRONT_WIDTH, type ShopfrontStyle, shopfrontFor, shopfrontParts } from "./shopfronts"
 import { furnitureFor, isPath, nearestOnSegments, pointsAlong, type RoadSegment, roadWidth, toward, treeProp } from "./street"
 
@@ -27,6 +29,17 @@ const LAMP = { spacing: 30, apart: 12, curb: 0.8 }
 const HYDRANT = { spacing: 85, apart: 40, curb: 0.45 }
 const HOT_DOG_CARTS = 3
 const BIG_PARK_SQUARE_METERS = 3000
+/** The classes of street the buses run along. */
+const BUS_ROUTES = new Set(["trunk", "primary", "secondary"])
+/** Flags fly from some buildings of four floors or more, and from most of those facing the park, as the university's do. */
+const FLAG = { chance: 0.07, nearPark: 0.5, parkMeters: 45, out: 1.6 }
+
+function onewayOf(tags: Readonly<Record<string, string>>): Oneway {
+  const oneway = tags["oneway"]
+  if (oneway === "yes" || oneway === "1" || oneway === "true") return "forward"
+  return oneway === "-1" || oneway === "reverse" ? "backward" : "both"
+}
+
 /** How far fronts stand back from where the map puts them, so a narrow street shows past the roofs on its near side. */
 const PULL_BACK_METERS = 4
 
@@ -97,7 +110,16 @@ function freeStretch(wall: FrontWall, centre: number): [number, number] | undefi
 export function planCity(area: MapArea): CityPlan {
   const projection = createProjection(WASHINGTON_SQUARE_ARCH)
   const toGround = ([lon, lat]: readonly [number, number]): GroundPoint => projection.toGround({ lon, lat })
-  const plan: CityPlan = { walls: [], roofs: [], blocks: [], props: [], signs: [], paint: [] }
+  const town: TownPlan = {
+    network: { junctions: [], points: [], walkways: [], lanes: [], turns: [], heads: [] },
+    doors: [],
+    stoops: [],
+    flags: [],
+    benches: [],
+    vents: [],
+    laundry: []
+  }
+  const plan: CityPlan = { walls: [], roofs: [], blocks: [], props: [], signs: [], paint: [], town }
 
   const streets: RoadSegment[] = []
   const streetLines: StreetLine[] = []
@@ -113,7 +135,9 @@ export function planCity(area: MapArea): CityPlan {
       const halfWidth = roadWidth(properties.highway) / 2
       const target = isPath(properties.highway) ? paths : streets
       if (isPath(properties.highway)) pathLines.push(line)
-      else if (properties.highway !== "service" && properties.highway !== "pedestrian") streetLines.push({ line, halfWidth })
+      else if (properties.highway !== "service" && properties.highway !== "pedestrian") {
+        streetLines.push({ line, halfWidth, oneway: onewayOf(properties.tags), busRoute: BUS_ROUTES.has(properties.highway) })
+      }
       for (let index = 0; index < line.length - 1; index++) {
         target.push({ from: line[index] as GroundPoint, to: line[index + 1] as GroundPoint, halfWidth })
       }
@@ -257,11 +281,36 @@ export function planCity(area: MapArea): CityPlan {
       const parts = facadeParts({ frame, isFront: front !== undefined, taken: front?.taken ?? [] }, look, storeys, height, random)
       plan.blocks.push(...parts.blocks)
       plan.props.push(...parts.props)
+      town.doors.push(...parts.doors.filter(({ point }) => !insideBuilding(point)))
+      town.stoops.push(...parts.stoops)
       for (const shop of front?.shops ?? []) {
         const shopfront = shopfrontParts(frame, shop.along, storeys.groundTop, shop.look)
         plan.blocks.push(...shopfront.blocks)
         plan.signs.push(shopfront.sign)
+        if (!insideBuilding(shopfront.door.point)) town.doors.push(shopfront.door)
         plan.props.push(...shopfront.props.filter((placed) => !insideBuilding(placed) && !onStreet(placed)))
+      }
+    }
+    if (mainFront !== undefined && floors >= 4 && mainFront.length >= 6) {
+      const middle = onWall(mainFront, mainFront.length / 2)
+      const nearPark = parks.some((rings) => distanceToRings(middle, rings) < FLAG.parkMeters)
+      if (random.next() < (nearPark ? FLAG.nearPark : FLAG.chance)) {
+        const along = mainFront.length * 0.25
+        const poleHeight = storeys.groundTop + 0.5
+        plan.blocks.push({
+          frame: mainFront,
+          along: [along - 0.06, along + 0.06],
+          height: [poleHeight - 0.06, poleHeight + 0.06],
+          out: [0, FLAG.out],
+          tone: "iron"
+        })
+        const tones = ["flagRed", "awningGreen", "awningPink", "flagViolet"] as const
+        town.flags.push({
+          base: onWall(mainFront, along),
+          outward: mainFront.outward,
+          height: poleHeight,
+          tone: nearPark ? "flagViolet" : (tones[Math.floor(random.next() * tones.length)] ?? "flagRed")
+        })
       }
     }
     plan.roofs.push({ rings: building.rings, height, tone: look.roof })
@@ -275,6 +324,13 @@ export function planCity(area: MapArea): CityPlan {
   plan.props.push(...seededAlongStreets(streetLines, plan.props, insideBuilding, onStreet))
   plan.props.push(...hotDogCarts(pathLines, parks, area.area.name))
   plan.paint.push(...roadMarkings(streetLines))
+  town.network = streetNetwork(streetLines, pathLines)
+  for (const head of town.network.heads) {
+    plan.props.push({ model: "trafficLight", x: head.point.x, y: 0, z: head.point.z, front: head.facing, scale: 1 })
+  }
+  town.benches = plan.props.filter(({ model }) => model === "bench")
+  town.vents = plan.props.filter(({ model }) => model === "roofVent")
+  town.laundry = plan.props.filter(({ model }) => model === "laundryLine")
   return plan
 }
 

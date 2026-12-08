@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { squashedHeight } from "../../src/decor/buildings"
+import { planCity } from "../../src/decor/city"
 import { SIGN_KINDS } from "../../src/decor/shopfronts"
 import { buildMapMesh, type SignWords } from "../../src/meshing/mapMesh"
 import { building, madeUpArea, place, rectangle, road } from "../decor/madeUpArea"
@@ -19,7 +20,7 @@ const AREA = madeUpArea([
 ])
 
 describe("buildMapMesh", () => {
-  const mesh = buildMapMesh(AREA, SIGN_WORDS)
+  const mesh = buildMapMesh(AREA, planCity(AREA), SIGN_WORDS)
 
   it("puts the area's corners where the projection does", () => {
     expect(mesh.bounds.minX).toBeCloseTo(-100, 6)
@@ -75,12 +76,13 @@ describe("buildMapMesh", () => {
   })
 
   it("draws the same map in the same triangles and colours every time", () => {
-    const again = buildMapMesh(AREA, SIGN_WORDS)
+    const again = buildMapMesh(AREA, planCity(AREA), SIGN_WORDS)
     expect(again.chunks).toEqual(mesh.chunks)
   })
 
   it("writes the sign's word: a longer word draws more letters", () => {
-    const count = (words: SignWords): number => buildMapMesh(AREA, words).chunks.reduce((sum, chunk) => sum + chunk.positions.length, 0)
+    const count = (words: SignWords): number =>
+      buildMapMesh(AREA, planCity(AREA), words).chunks.reduce((sum, chunk) => sum + chunk.positions.length, 0)
     expect(count({ ...SIGN_WORDS, cafe: "CAFE CAFE" })).toBeGreaterThan(count(SIGN_WORDS))
   })
 })

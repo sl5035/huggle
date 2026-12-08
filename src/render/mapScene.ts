@@ -1,6 +1,7 @@
 import * as THREE from "three"
 import { PALETTE } from "../art/palette"
 import type { MapMesh } from "../meshing/mapMesh"
+import { createLifeLayer, type LifeLayer } from "./lifeLayer"
 import { createToonMaterial } from "./toonMaterial"
 
 /** From the south-south-west and high: south faces catch the light, east faces fall in shade. */
@@ -22,8 +23,16 @@ function uploadedThenDropped(array: Float32Array): THREE.BufferAttribute {
   return attribute
 }
 
-/** The sky and the map: one mesh per chunk of the ground, sharing one material, each skipped when out of view. */
-export function createMapScene(mesh: MapMesh, metersPerArtPixel: THREE.IUniform<number>): THREE.Scene {
+export interface MapScene {
+  scene: THREE.Scene
+  life: LifeLayer
+}
+
+/**
+ * The sky, the map and the life of its streets: one mesh per chunk of the ground, each skipped when out of view,
+ * and one for every figure, all sharing one material.
+ */
+export function createMapScene(mesh: MapMesh, metersPerArtPixel: THREE.IUniform<number>): MapScene {
   const scene = createEmptyScene()
   const material = createToonMaterial(SUN_DIRECTION, metersPerArtPixel)
   for (const chunk of mesh.chunks) {
@@ -35,5 +44,7 @@ export function createMapScene(mesh: MapMesh, metersPerArtPixel: THREE.IUniform<
     geometry.computeBoundingSphere()
     scene.add(new THREE.Mesh(geometry, material))
   }
-  return scene
+  const life = createLifeLayer(material)
+  scene.add(life.mesh)
+  return { scene, life }
 }

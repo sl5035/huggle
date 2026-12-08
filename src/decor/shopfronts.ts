@@ -1,7 +1,7 @@
 import type { ModelName } from "../art/models"
 import type { ToneName } from "../art/tones"
 import { onWall } from "./ground"
-import type { PropPlacement, SignPlan, WallBlock, WallFrame } from "./plan"
+import type { Doorway, PropPlacement, SignPlan, WallBlock, WallFrame } from "./plan"
 
 /** What a sign can say. The words themselves are user-facing text, kept with the rest of it and handed to the meshing. */
 export const SIGN_KINDS = [
@@ -162,6 +162,7 @@ export interface ShopfrontParts {
   blocks: WallBlock[]
   sign: SignPlan
   props: PropPlacement[]
+  door: Doorway
 }
 
 /** The glass, door, sign board, striped awning and sidewalk props of one shopfront on a ground floor floorTop tall. */
@@ -206,5 +207,6 @@ export function shopfrontParts(frame: WallFrame, along: readonly [number, number
     const point = onWall(frame, start + ((index + 1) * (end - start)) / (look.outside.length + 1), OUTSIDE_METERS)
     return { model, x: point.x, y: 0, z: point.z, front: frame.outward, scale: 1 }
   })
-  return { blocks, sign, props }
+  const door = { point: onWall(frame, end - 0.2 - DOOR_WIDTH_METERS / 2, 0.6), outward: frame.outward, shop: true }
+  return { blocks, sign, props, door }
 }

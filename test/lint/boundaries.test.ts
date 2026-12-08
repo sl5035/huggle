@@ -39,6 +39,10 @@ describe("layers", () => {
     ["src/meshing/probe.ts", "../decor/plan"],
     ["src/decor/probe.ts", "../art/models"],
     ["src/decor/probe.ts", "../map/schema"],
+    ["src/life/probe.ts", "../decor/plan"],
+    ["src/life/probe.ts", "../art/people"],
+    ["src/life/probe.ts", "../platform/random"],
+    ["src/render/probe.ts", "../life/town"],
     ["src/render/probe.ts", "three"],
     ["src/render/probe.ts", "../meshing/mapMesh"],
     ["src/render/probe.ts", "../art/palette"],
@@ -62,6 +66,11 @@ describe("layers", () => {
     ["src/decor/probe.ts", "three"],
     ["src/decor/probe.ts", "../meshing/mapMesh"],
     ["src/decor/probe.ts", "../ui/strings"],
+    ["src/decor/probe.ts", "../life/town"],
+    ["src/life/probe.ts", "three"],
+    ["src/life/probe.ts", "../meshing/mapMesh"],
+    ["src/life/probe.ts", "../render/cameraRig"],
+    ["src/life/probe.ts", "../ui/strings"],
     ["src/meshing/probe.ts", "../render/cameraRig"],
     ["src/render/probe.ts", "../ui/strings"],
     ["src/render/probe.ts", "../mapWorker"],
@@ -107,6 +116,7 @@ describe("the page", () => {
     expect(await rulesBroken("src/geo/probe.ts", "export const x = document.title")).toEqual(["no-restricted-globals"])
     expect(await rulesBroken("src/meshing/probe.ts", "export const x = self.postMessage")).toEqual(["no-restricted-globals"])
     expect(await rulesBroken("src/map/probe.ts", "export const x = window.innerWidth")).toEqual(["no-restricted-globals"])
+    expect(await rulesBroken("src/life/probe.ts", "export const x = document.title")).toEqual(["no-restricted-globals"])
   })
 
   it("the interface may", async () => {
@@ -116,7 +126,7 @@ describe("the page", () => {
 
 describe("structure", () => {
   it("a new folder needs a row in LAYERS first", async () => {
-    expect(await lint("src/life/probe.ts", "export const x = 1")).toEqual([
+    expect(await lint("src/friends/probe.ts", "export const x = 1")).toEqual([
       { rule: "no-restricted-syntax", message: expect.stringContaining("needs a row in LAYERS") }
     ])
   })

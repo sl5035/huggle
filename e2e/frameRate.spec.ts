@@ -9,7 +9,8 @@ for (const { zoom, keyPresses } of [
 ]) {
   test(`frame rate while panning for ${MEASURE_MS / 1000} s at ${zoom}`, async ({ page }) => {
     test.setTimeout(60_000)
-    await page.goto("/")
+    // The evening rush, the busiest hour, with the town moving.
+    await page.goto("/?hour=17.5")
     await expect(page.locator("#scene[data-map='drawn']")).toBeAttached()
     for (let press = 0; press < keyPresses; press++) await page.keyboard.press("-")
     const gpu = await page.evaluate(() => {
