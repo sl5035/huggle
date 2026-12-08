@@ -59,6 +59,21 @@ describe("buildMapMesh", () => {
     expect(roofTriangles).toBeGreaterThanOrEqual(2)
   })
 
+  it("paints the street's 30 centre-line dashes a centimetre above the asphalt", () => {
+    const road = Math.fround(0.06)
+    const paint = Math.fround(0.07)
+    const flatAt = (height: number): number =>
+      mesh.chunks.reduce((sum, { positions }) => {
+        let count = 0
+        for (let index = 0; index < positions.length; index += 9) {
+          if ([1, 4, 7].every((offset) => positions[index + offset] === height)) count++
+        }
+        return sum + count
+      }, 0)
+    expect(flatAt(road)).toBeGreaterThan(0)
+    expect(flatAt(paint)).toBe(30 * 2)
+  })
+
   it("draws the same map in the same triangles and colours every time", () => {
     const again = buildMapMesh(AREA, SIGN_WORDS)
     expect(again.chunks).toEqual(mesh.chunks)

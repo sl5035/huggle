@@ -25,7 +25,7 @@ A watermarked stock render. It sets the **colour mood and the street furniture**
 - **Ground floors are their own world.** Shop glass, a sign board above each (MARKET, BAKERY, SODA), striped awnings in green and white or pink and white, a lilac sweet shop, sandwich boards.
 - **Street furniture.** Bollards, a sidewalk clock, blue street signs, trash cans, benches, planters with small trees.
 - **Light.** Soft daylight and gentle ambient occlusion, no outlines. It is a full-resolution render; at Huggle's low resolution, outlines are what keep shapes readable.
-- **What we change.** Its fire escapes, bollards and cans are near black, and its road is a cool grey. Huggle uses deep purple and maroon for those, and sand sidewalks instead of its lilac. Its road becomes a warm asphalt, kept just off grey.
+- **What we change.** Its fire escapes, bollards and cans are near black, and its road is a cool grey. Huggle uses deep purple and maroon for those, and sand sidewalks instead of its lilac. Its road becomes a warm asphalt, kept just off grey, with cream crosswalks and a yellow centre line on every street, one-way streets included: charm over the city's own rules.
 
 ### Chibi voxel characters (`reference/chibi-voxel-characters.png`)
 

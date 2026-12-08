@@ -60,8 +60,9 @@ Built: the decoration rules turn the map's shapes and tags into a plan, which th
 - 51 shopfront rules read `shop`, `amenity` and `cuisine` and give a sign word, awning colours and things on the sidewalk: café tables, sandwich boards, flower buckets, a fruit stand. Signs are drawn in a 3 × 5 pixel font, and their words are user-facing text in `strings.ts`.
 - Subway entrances, lamps, hydrants, benches, waste baskets, drinking fountains and picnic tables stand where the map puts them; lamps and hydrants are added along the curbs where it has none. Three hot dog carts stand at the park's gates.
 - Roofs carry water towers, stair bulkheads, chimneys, vents and gardens. Street trees stand at their recorded positions, sized by trunk. The arch is stone and trim with its opening.
+- Drivable streets are painted where they meet: zebra crosswalks on every way out of a junction, a step past the edge of the street they cross, and a dashed yellow centre line between them. Service alleys, footways and pedestrian streets get none. Nearly every street here is one-way, which in New York has no yellow line; it is painted anyway, because it reads as a street at a glance.
 
-On the real map: 6,268 walls, 302 signs, 196 water towers, 1,319 trees and 20,282 props in all, meshed into 1,683,185 triangles in 72 chunks in about 0.8 s under Node.
+On the real map: 6,268 walls, 302 signs, 196 water towers, 1,319 trees, 20,282 props and 3,097 patches of road paint in all, none of it off the asphalt, meshed into 1,689,379 triangles in 72 chunks in about 0.8 s under Node.
 
 Checked on an Apple M5 Pro in Chrome: 59.9 fps panning at street zoom and 59.9 fps with the whole map in view, over 10 s each; 0 pixels changed in 120 frames of panning; no neutral pixel in any view, and in each, the darkest 2% of pixels have more blue than red or green. A unit test per decoration rule, from tags to the props it places. Screenshots beside the three references.
 

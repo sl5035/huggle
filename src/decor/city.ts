@@ -15,6 +15,7 @@ import {
   twiceSignedArea,
   wallFrames
 } from "./ground"
+import { roadMarkings, type StreetLine } from "./markings"
 import type { CityPlan, PropPlacement, WallFrame } from "./plan"
 import { SHOPFRONT_FLOOR_METERS, SHOPFRONT_WIDTH, type ShopfrontStyle, shopfrontFor, shopfrontParts } from "./shopfronts"
 import { furnitureFor, isPath, nearestOnSegments, pointsAlong, type RoadSegment, roadWidth, toward, treeProp } from "./street"
@@ -96,10 +97,10 @@ function freeStretch(wall: FrontWall, centre: number): [number, number] | undefi
 export function planCity(area: MapArea): CityPlan {
   const projection = createProjection(WASHINGTON_SQUARE_ARCH)
   const toGround = ([lon, lat]: readonly [number, number]): GroundPoint => projection.toGround({ lon, lat })
-  const plan: CityPlan = { walls: [], roofs: [], blocks: [], props: [], signs: [] }
+  const plan: CityPlan = { walls: [], roofs: [], blocks: [], props: [], signs: [], paint: [] }
 
   const streets: RoadSegment[] = []
-  const streetLines: { line: GroundPoint[]; halfWidth: number }[] = []
+  const streetLines: StreetLine[] = []
   const paths: RoadSegment[] = []
   const pathLines: GroundPoint[][] = []
   const parks: GroundPoint[][][] = []
@@ -273,6 +274,7 @@ export function planCity(area: MapArea): CityPlan {
   plan.props.push(...streetFurniture(places, streetGrid, pathGrid))
   plan.props.push(...seededAlongStreets(streetLines, plan.props, insideBuilding, onStreet))
   plan.props.push(...hotDogCarts(pathLines, parks, area.area.name))
+  plan.paint.push(...roadMarkings(streetLines))
   return plan
 }
 

@@ -33,7 +33,7 @@ const PLATE_MARGIN_METERS = 30
 const PLATE_DEPTH_METERS = 8
 
 // Each kind of ground sits a few centimetres above the last, so where they overlap the right one shows.
-const LAYER_HEIGHT_METERS = { park: 0.02, plaza: 0.03, water: 0.04, path: 0.05, pedestrian: 0.055, road: 0.06 } as const
+const LAYER_HEIGHT_METERS = { park: 0.02, plaza: 0.03, water: 0.04, path: 0.05, pedestrian: 0.055, road: 0.06, paint: 0.07 } as const
 
 const COLORS = {
   ground: linearColor(PALETTE.sidewalkSand),
@@ -92,5 +92,6 @@ export function buildMapMesh(area: MapArea, signWords: SignWords): MapMesh {
   for (const block of plan.blocks) addBlock(builder, block, colorOf(block.tone))
   for (const prop of plan.props) addModel(builder, prop, MODELS[prop.model], colorOf)
   for (const sign of plan.signs) addSign(builder, sign, signWords[sign.kind], colorOf(sign.tone))
+  for (const { corners, tone } of plan.paint) addFlatPolygon(builder, [[...corners, corners[0]]], LAYER_HEIGHT_METERS.paint, colorOf(tone))
   return { chunks: builder.finish(), bounds }
 }

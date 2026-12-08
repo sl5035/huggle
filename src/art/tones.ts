@@ -55,7 +55,9 @@ export const TONES = {
   signCream: { base: "cream" },
   letterCream: { base: "cream" },
   letterDeep: { base: "shadowPurple" },
-  letterGlow: { base: "windowGlow" }
+  letterGlow: { base: "windowGlow" },
+  paintWhite: { base: "cream" },
+  paintYellow: { base: "windowGlow" }
 } as const satisfies Readonly<Record<string, Tone>>
 
 export type ToneName = keyof typeof TONES

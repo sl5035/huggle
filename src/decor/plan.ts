@@ -58,6 +58,12 @@ export interface SignPlan {
   tone: ToneName
 }
 
+/** Paint on the road: a flat four-sided patch, its corners in order around it. */
+export interface PaintPiece {
+  corners: readonly [GroundPoint, GroundPoint, GroundPoint, GroundPoint]
+  tone: ToneName
+}
+
 /** Everything the decoration rules put on the map, as plain data for the meshing to draw. */
 export interface CityPlan {
   walls: WallPiece[]
@@ -65,4 +71,5 @@ export interface CityPlan {
   blocks: WallBlock[]
   props: PropPlacement[]
   signs: SignPlan[]
+  paint: PaintPiece[]
 }
