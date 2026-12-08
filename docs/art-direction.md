@@ -25,7 +25,7 @@ A watermarked stock render. It sets the **colour mood and the street furniture**
 - **Ground floors are their own world.** Shop glass, a sign board above each (MARKET, BAKERY, SODA), striped awnings in green and white or pink and white, a lilac sweet shop, sandwich boards.
 - **Street furniture.** Bollards, a sidewalk clock, blue street signs, trash cans, benches, planters with small trees.
 - **Light.** Soft daylight and gentle ambient occlusion, no outlines. It is a full-resolution render; at Huggle's low resolution, outlines are what keep shapes readable.
-- **What we change.** Its fire escapes, bollards and cans are near black, and its road is a cool grey. Huggle uses deep purple and maroon for those, and a warm taupe road beside sand sidewalks instead of its lilac.
+- **What we change.** Its fire escapes, bollards and cans are near black, and its road is a cool grey. Huggle uses deep purple and maroon for those, and sand sidewalks instead of its lilac. Its road becomes a warm asphalt, kept just off grey.
 
 ### Chibi voxel characters (`reference/chibi-voxel-characters.png`)
 
@@ -70,12 +70,12 @@ What Huggle avoids:
 
 The palette in `src/art/palette.ts`, started from the brief's. Everything on screen comes from it or is derived from it.
 
-The brief's lilac sidewalks and violet road were changed to sand and a warm taupe at the owner's request on 2026-12-08. The sidewalks and the roofs mixed from them covered so much of every view that the whole city read purple. Shadows and outlines still lean toward shadow purple, so cool shade sits against warm ground.
+The brief's lilac sidewalks and violet road were changed to sand and a warm asphalt at the owner's request on 2026-12-08. The sidewalks and the roofs mixed from them covered so much of every view that the whole city read purple. Shadows and outlines still lean toward shadow purple, so cool shade sits against warm ground.
 
 | Name | Hex | For |
 |---|---|---|
 | sidewalkSand | `#e6c58f` | Sidewalks, plazas |
-| road | `#9a826f` | Roads |
+| road | `#72665f` | Roads: asphalt, warm and just off grey |
 | brickRed | `#c4553f` | Brick walls |
 | warmBrick | `#d9785b` | Lighter brick, brownstones |
 | cream | `#f3e3c3` | Cast-iron and stone fronts, trim, the sun's colour |

@@ -70,7 +70,7 @@ Changed from the plan:
 - The camera turned from 45° to 16° yaw. Manhattan's grid runs about 29° off north, so 45° looked almost along the cross streets and hid one set of walls; 16° looks down the grid's diagonal.
 - Panning shimmered once there were small things to draw. The camera's distance along its view is now fixed, so depths stay the same to the last bit, and the vertex shader puts every corner on a sixteenth-of-a-pixel grid set by the camera's rotation alone. The margin drawn around the screen grew to two art pixels.
 - The crease highlight lifts each surface in its own hue: lifting toward cream turned blue glass grey.
-- The ground is sand and the road a warm taupe, instead of the brief's lilac and violet, at the owner's request: with roofs mixed from the lilac, the whole city read purple. Shadows and outlines still lean purple.
+- The ground is sand and the road a warm asphalt, instead of the brief's lilac and violet, at the owner's request: with roofs mixed from the lilac, the whole city read purple. Shadows and outlines still lean purple.
 - Vertex data is dropped from memory once it is on the GPU, and a box flat against a wall skips its back face.
 - Open: about 1.7 million triangles and 180 MB of vertex data is fine on the laptop, but not yet measured on a phone. A smaller vertex format, or windows left out when zoomed far, would cut it.
 - Open: on the densest streets, the near row of buildings hides the street at street zoom, and the near side's shopfronts face away from the camera.
