@@ -25,7 +25,7 @@ A watermarked stock render. It sets the **colour mood and the street furniture**
 - **Ground floors are their own world.** Shop glass, a sign board above each (MARKET, BAKERY, SODA), striped awnings in green and white or pink and white, a lilac sweet shop, sandwich boards.
 - **Street furniture.** Bollards, a sidewalk clock, blue street signs, trash cans, benches, planters with small trees.
 - **Light.** Soft daylight and gentle ambient occlusion, no outlines. It is a full-resolution render; at Huggle's low resolution, outlines are what keep shapes readable.
-- **What we change.** Its fire escapes, bollards and cans are near black, and its road is a cool grey. Huggle uses deep purple and maroon for those, and a violet road.
+- **What we change.** Its fire escapes, bollards and cans are near black, and its road is a cool grey. Huggle uses deep purple and maroon for those, and a warm taupe road beside sand sidewalks instead of its lilac.
 
 ### Chibi voxel characters (`reference/chibi-voxel-characters.png`)
 
@@ -68,12 +68,14 @@ What Huggle avoids:
 
 ## Palette
 
-The starting palette from the brief, in `src/art/palette.ts`. Everything on screen comes from it or is derived from it.
+The palette in `src/art/palette.ts`, started from the brief's. Everything on screen comes from it or is derived from it.
+
+The brief's lilac sidewalks and violet road were changed to sand and a warm taupe at the owner's request on 2026-12-08. The sidewalks and the roofs mixed from them covered so much of every view that the whole city read purple. Shadows and outlines still lean toward shadow purple, so cool shade sits against warm ground.
 
 | Name | Hex | For |
 |---|---|---|
-| sidewalkLilac | `#c8b6e2` | Sidewalks, plazas |
-| road | `#8e8299` | Roads |
+| sidewalkSand | `#e6c58f` | Sidewalks, plazas |
+| road | `#9a826f` | Roads |
 | brickRed | `#c4553f` | Brick walls |
 | warmBrick | `#d9785b` | Lighter brick, brownstones |
 | cream | `#f3e3c3` | Cast-iron and stone fronts, trim, the sun's colour |
@@ -85,7 +87,7 @@ The starting palette from the brief, in `src/art/palette.ts`. Everything on scre
 | shadowPurple | `#5b4a7a` | Shadows and outlines lean toward it |
 | windowGlow | `#ffd27a` | Lit windows and lamps at night |
 
-The tones in `src/art/tones.ts` are derived from it, each a palette colour mixed part of the way toward another as a painter would: a deep brick and a brownstone (brick toward shadow purple), a buff brick (warm brick toward cream), stone, window glass (sky toward shadow purple), a slate blue for awnings (water toward shadow purple), and the purple-maroon iron that replaces black on fire escapes, railings and doors. Sign letters are cream, deep purple or the window glow.
+The tones in `src/art/tones.ts` are derived from it, each a palette colour mixed part of the way toward another as a painter would: a deep brick and a brownstone (brick toward shadow purple), a buff brick (warm brick toward cream), stone (cream toward the road), roofs (the road toward cream, or warm brick toward sand), window glass (sky toward shadow purple), a slate blue for awnings (water toward shadow purple), and the purple-maroon iron that replaces black on fire escapes, railings and doors. Sign letters are cream, deep purple or the window glow.
 
 ## Scale
 

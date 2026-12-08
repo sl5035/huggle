@@ -24,7 +24,7 @@ async function capture(page: Page, name: string, leastGroundShare = 0.15): Promi
   const summary = await summarize(page, await page.screenshot())
   await overlay.evaluate((element) => element.style.removeProperty("visibility"))
 
-  const ground = [PALETTE.sidewalkLilac, PALETTE.road, PALETTE.parkGreen].reduce((sum, color) => sum + (summary.colorCounts[color] ?? 0), 0)
+  const ground = [PALETTE.sidewalkSand, PALETTE.road, PALETTE.parkGreen].reduce((sum, color) => sum + (summary.colorCounts[color] ?? 0), 0)
   expect(ground / (summary.width * summary.height), `${name}: the share of the view that is ground`).toBeGreaterThan(leastGroundShare)
   const neutral = Object.entries(summary.colorCounts).filter(([hex]) => isNeutral(hex))
   expect(neutral, `${name}: no pixel should be grey or black`).toEqual([])

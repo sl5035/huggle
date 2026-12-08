@@ -36,11 +36,11 @@ const PLATE_DEPTH_METERS = 8
 const LAYER_HEIGHT_METERS = { park: 0.02, plaza: 0.03, water: 0.04, path: 0.05, pedestrian: 0.055, road: 0.06 } as const
 
 const COLORS = {
-  ground: linearColor(PALETTE.sidewalkLilac),
+  ground: linearColor(PALETTE.sidewalkSand),
   plateSide: linearColor(PALETTE.warmBrick, PALETTE.shadowPurple, 0.55),
   road: linearColor(PALETTE.road),
-  path: linearColor(PALETTE.cream, PALETTE.sidewalkLilac, 0.35),
-  plaza: linearColor(PALETTE.sidewalkLilac, PALETTE.cream, 0.45),
+  path: linearColor(PALETTE.cream, PALETTE.sidewalkSand, 0.35),
+  plaza: linearColor(PALETTE.sidewalkSand, PALETTE.cream, 0.45),
   park: linearColor(PALETTE.parkGreen),
   water: linearColor(PALETTE.water)
 }
