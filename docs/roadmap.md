@@ -11,8 +11,8 @@ This page may name steps by number; code comments, commits and pull requests nev
 | 0. Foundations | Done 2026-12-08 |
 | 1. Pixel renderer on real blocks | Done 2026-12-08 |
 | 2. Warmth | Done 2026-12-08 |
-| 3. Life layer | Next |
-| 4. Zoom levels | |
+| 3. Life layer | Done 2026-12-08 |
+| 4. Zoom levels | Next |
 | 5. Friends and the huggle | |
 | 6. Time of day and weather | |
 | 7. Couples and trust (proposed) | Waiting on the owner |
@@ -76,7 +76,7 @@ Changed from the plan:
 - Open: about 1.7 million triangles and 180 MB of vertex data is fine on the laptop, but not yet measured on a phone. A smaller vertex format, or windows left out when zoomed far, would cut it.
 - Open: on the densest streets, the near row of buildings hides the street at street zoom, and the near side's shopfronts face away from the camera.
 
-## 3. Life layer
+## 3. Life layer (done)
 
 - Road and sidewalk networks, with traffic lights.
 - Pedestrians who walk, wait at crossings, go in and out of shops, sit on benches and walk dogs. Cars, taxis and buses that stop at red.
@@ -84,6 +84,29 @@ Changed from the plan:
 - How busy it is follows the hour. Only what is on screen, plus a margin, is simulated.
 
 Checks: screenshots and a short frame sequence; simulation tests (cars stop at red and keep to roads); a count showing nothing off screen is simulated; the frame rate with a full crowd.
+
+Built: the decoration rules turn the streets into a network, and a town simulates it near the view.
+
+- Every drivable street gets a lane each way it runs, with turns through each junction into every lane of each way out. Junctions where three or more arms meet get lights: two groups of arms take turns, 20 s green, 3 s amber and 2 s all red, each junction starting its cycle at its own point. Sidewalks run 1.8 m beyond the curbs, joined at the corners by crosswalks, and a park path that stops short of a sidewalk joins it.
+- On the real map: 67 junctions with 118 sets of lights, 347 lanes, 1,137 turns, 17 km of sidewalk and 3 km of park paths, 230 crossings, 1,243 doors, 458 benches.
+- People walk at their own pace, follow the one ahead rather than walk through them, wait at the curb and cross only while the cars have red with time to spare. Some step into a shop or a house and come out again later, some sit on a bench, and some walk a dog.
+- Cars, taxis and buses keep to their lanes and keep their distance (an intelligent driver model), stop at red and at amber when they can, wait at the line while the junction or the lane beyond is full, and take turns with crossing traffic in the junction. A car stuck out of view for a minute leaves.
+- Pigeons peck in the park and take off together, steam rises from roof vents and the street, flags and laundry stir, cats sit on stoops, a balloon drifts over the arch and planes cross high above. The lights show red, amber and green.
+- How busy the streets are follows the hour in New York, from an eighth of the rush at 5 am to all of it at 8:30 am and 5:30 pm. `?hour=` fixes the hour, and `?still` holds every walker and car where it starts.
+- Only the ground in view, plus 25 m, is alive: the streets are cut into pieces of at most 25 m, and a piece fills with people and cars when it comes near the view. Newcomers arrive in the margin, out of view, or from a door in view. Everything is drawn as one instanced mesh of boxes that swing, and nothing in the frame loop allocates.
+
+Checked on an Apple M5 Pro in Chrome: the frame rate panning for 10 s was 59.9 fps at street zoom and 59.6 fps at the farthest before the town, and 59.7 and 59.6 to 59.8 fps with it, with 900 people (the most there may be) and 270 to 300 cars at the farthest zoom. Updating the town takes about 0.13 ms a frame at street zoom and 0.5 ms at the farthest. At street zoom 194 people and 17 cars are alive, and after each of three drags and at the farthest zoom, none is outside the view and its margin. Eight frames 400 ms apart each differ from the one before, and held still, every frame is the same. Unit tests: cars stop at red, keep to the road and their distance, and never share a junction with a crossing car; cars in view wait less than two cycles of the lights; people cross only on red, stay off the road, never walk through each other, and use shops and benches; the town wakes only near the view, follows the hour, and draws the same from the same seed.
+
+Changed from the plan:
+
+- People cross on the cars' red: there are no walk signals to draw yet.
+- The check that the darkest pixels lean purple now reads the map alone, at `?empty`: people's brown hair, deeper skin and red shirts are colours, not shadows, and filled the darkest 2% at the closest zoom. The no-grey check still reads every view with its people.
+- Silver hair leans lavender: a near-white mixed toward sky turned grey.
+
+Open:
+
+- The lights are about two art pixels at street zoom, easy to miss.
+- At the farthest zoom the whole map is alive and some avenues queue for a while; cars stuck out of view leave after a minute.
 
 ## 4. Zoom levels
 

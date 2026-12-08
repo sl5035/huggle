@@ -89,13 +89,15 @@ The brief's lilac sidewalks and violet road were changed to sand and a warm asph
 
 The tones in `src/art/tones.ts` are derived from it, each a palette colour mixed part of the way toward another as a painter would: a deep brick and a brownstone (brick toward shadow purple), a buff brick (warm brick toward cream), stone (cream toward the road), roofs (the road toward cream, or warm brick toward sand), window glass (sky toward shadow purple), a slate blue for awnings (water toward shadow purple), and the purple-maroon iron that replaces black on fire escapes, railings and doors. Sign letters are cream, deep purple or the window glow.
 
+Skin is warm brick mixed toward cream for lighter skin, and warm brick or brick red mixed toward shadow purple for deeper skin; dark hair is shadow purple warmed with brick, and silver hair leans lavender, since a near-white mixed toward sky turned grey. Shirts come in the awning, flower and sky colours, trousers the slate, wood and deep purple tones, so a crowd reads as many colours at once.
+
 ## Scale
 
 In an orthographic view at 30° pitch, a vertical edge appears at 0.87 times its length. At the stand-in's 0.25 m per art pixel, a person 1.7 m tall would be about 6 art pixels tall, too small for a face. The pixel city's people are about 10 pixels, and Huggle's friends need room for eyes and hair.
 
 The starting point to tune against screenshots:
 
-- People and friends about 12 to 16 art pixels tall at street zoom.
+- People and friends about 12 to 16 art pixels tall at street zoom. The people of the streets are boxes 2.4 m tall with heads a third of their height: about 14 art pixels at street zoom.
 - Street zoom near 0.15 m per art pixel, with characters drawn about 1.5 times real height and buildings squashed to about three quarters of theirs. A five-storey walk-up is then about 75 art pixels tall and a person about 15.
 - A screen narrower than 600 CSS pixels gets two CSS pixels per art pixel instead of three, and a street zoom wide enough to show 40 m across its narrow side: about 0.2 m per art pixel on a phone 390 CSS pixels wide.
 
