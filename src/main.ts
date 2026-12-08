@@ -1,4 +1,5 @@
 import mapUrl from "../data/washington-square.geojson?url"
+import { SIGN_KINDS } from "./decor/shopfronts"
 import type { MapRequest, MapResponse } from "./meshing/messages"
 import { createSystemClock } from "./platform/clock"
 import { startFrameLoop } from "./platform/frameLoop"
@@ -7,6 +8,7 @@ import { createEmptyScene, createMapScene } from "./render/mapScene"
 import { createPixelRenderer } from "./render/pixelRenderer"
 import { listenForViewInput } from "./ui/input"
 import { mountOverlay } from "./ui/overlay"
+import { t } from "./ui/strings"
 import "./ui/style.css"
 
 function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
@@ -38,7 +40,7 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
   worker.onmessage = (event: MessageEvent<MapResponse>) => {
     const response = event.data
     if (response.kind === "mesh") {
-      scene = createMapScene(response.mesh)
+      scene = createMapScene(response.mesh, pixels.metersPerArtPixel)
       rig.limitTo(response.mesh.bounds)
       overlay.mapLoaded()
     } else {
@@ -47,7 +49,8 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
     }
     worker.terminate()
   }
-  worker.postMessage({ url: mapUrl } satisfies MapRequest)
+  const signWords = Object.fromEntries(SIGN_KINDS.map((kind) => [kind, t(`sign.${kind}`)])) as MapRequest["signWords"]
+  worker.postMessage({ url: mapUrl, signWords } satisfies MapRequest)
 
   startFrameLoop(clock, (timeMs) => {
     const shift = rig.update(timeMs)

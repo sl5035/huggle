@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest"
+import { GLYPHS } from "../../src/art/font"
+import { SIGN_KINDS } from "../../src/decor/shopfronts"
 import { STRINGS, t } from "../../src/ui/strings"
 
 // Huggle's words are caring, never surveillance: these stems may not start a word anywhere a user can read.
@@ -23,5 +25,16 @@ describe("t", () => {
 
   it("throws when a placeholder has no value", () => {
     expect(() => t("debug.framesPerSecond")).toThrow('t("debug.framesPerSecond") was given no value for {count}')
+  })
+})
+
+describe("sign words", () => {
+  it.each(SIGN_KINDS)("%s has a word the sign letters can draw, short enough to read on a shopfront", (kind) => {
+    const word = t(`sign.${kind}`)
+    expect(
+      [...word].every((letter) => GLYPHS[letter] !== undefined),
+      `${kind} = "${word}"`
+    ).toBe(true)
+    expect(word.length).toBeLessThanOrEqual(8)
   })
 })

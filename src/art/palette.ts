@@ -1,7 +1,7 @@
 /** The starting palette. No pure grey or black anywhere: shadows and outlines lean toward shadowPurple. */
 export const PALETTE = {
-  sidewalkLilac: "#c8b6e2",
-  road: "#8e8299",
+  sidewalkSand: "#e6c58f",
+  road: "#72665f",
   brickRed: "#c4553f",
   warmBrick: "#d9785b",
   cream: "#f3e3c3",

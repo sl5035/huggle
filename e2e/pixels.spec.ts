@@ -34,7 +34,7 @@ test("draws the real blocks in whole art pixels, in the palette, with the map cr
   }
 
   // Ground lit from above keeps its palette colour exactly.
-  for (const name of ["sidewalkLilac", "road", "parkGreen"] as const) {
+  for (const name of ["sidewalkSand", "road", "parkGreen"] as const) {
     expect(summary.colorCounts[PALETTE[name]] ?? 0, `${name} ${PALETTE[name]} should be on screen`).toBeGreaterThan(1000)
   }
   const neutral = Object.entries(summary.colorCounts).filter(([hex]) => isNeutral(hex))

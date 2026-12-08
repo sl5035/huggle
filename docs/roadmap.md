@@ -10,8 +10,8 @@ This page may name steps by number; code comments, commits and pull requests nev
 |---|---|
 | 0. Foundations | Done 2026-12-08 |
 | 1. Pixel renderer on real blocks | Done 2026-12-08 |
-| 2. Warmth | Next |
-| 3. Life layer | |
+| 2. Warmth | Done 2026-12-08 |
+| 3. Life layer | Next |
 | 4. Zoom levels | |
 | 5. Friends and the huggle | |
 | 6. Time of day and weather | |
@@ -44,7 +44,7 @@ Changed from the plan:
 - Buildings are not yet pulled back from the street. Roads are drawn at widths chosen per class, which already reads as wide; pulling back waits for the facades, which decide where the sidewalk ends.
 - Trees and places are fetched but not drawn: they are the decorations of the next step.
 
-## 2. Warmth
+## 2. Warmth (done)
 
 - Facades per building from a seeded choice: brownstone, walk-up, cast iron, modern. Age and height from NYC Open Data help choose. Windows, doors, cornices, flower boxes, AC units, fire escapes.
 - Shopfronts with oversized readable signs and awnings, from decoration rules on OpenStreetMap tags (bakery, café, florist, park and more).
@@ -52,6 +52,29 @@ Changed from the plan:
 - Street trees at their real positions. The first Washington Square Arch.
 
 Checks: screenshots beside the references; a test per decoration rule from tags to props; an automatic palette check (no pure grey or black, and the darkest pixels lean purple); the frame rate again.
+
+Built: the decoration rules turn the map's shapes and tags into a plan, which the worker meshes in chunks 100 m across.
+
+- Buildings are pulled back 4 m from the street, each corner moved to where its two moved edges meet; a shop on the map still finds the building it stands in.
+- Each building takes a facade style from its age and height, with a seeded roll so neighbours of the same age differ: brownstones with stoops, brick walk-ups with fire escapes, cast-iron fronts, modern glass. Walls seen from the street get windows with sills, flower boxes, AC units and a cornice; a wall hidden by its neighbour gets nothing.
+- 51 shopfront rules read `shop`, `amenity` and `cuisine` and give a sign word, awning colours and things on the sidewalk: café tables, sandwich boards, flower buckets, a fruit stand. Signs are drawn in a 3 × 5 pixel font, and their words are user-facing text in `strings.ts`.
+- Subway entrances, lamps, hydrants, benches, waste baskets, drinking fountains and picnic tables stand where the map puts them; lamps and hydrants are added along the curbs where it has none. Three hot dog carts stand at the park's gates.
+- Roofs carry water towers, stair bulkheads, chimneys, vents and gardens. Street trees stand at their recorded positions, sized by trunk. The arch is stone and trim with its opening.
+- Drivable streets are painted where they meet: zebra crosswalks on every way out of a junction, a step past the edge of the street they cross, and a dashed yellow centre line between them. Service alleys, footways and pedestrian streets get none. Nearly every street here is one-way, which in New York has no yellow line; it is painted anyway, because it reads as a street at a glance.
+
+On the real map: 6,268 walls, 302 signs, 196 water towers, 1,319 trees, 20,282 props and 3,097 patches of road paint in all, none of it off the asphalt, meshed into 1,689,379 triangles in 72 chunks in about 0.8 s under Node.
+
+Checked on an Apple M5 Pro in Chrome: 59.9 fps panning at street zoom and 59.9 fps with the whole map in view, over 10 s each; 0 pixels changed in 120 frames of panning; no neutral pixel in any view, and in each, the darkest 2% of pixels have more blue than red or green. A unit test per decoration rule, from tags to the props it places. Screenshots beside the three references.
+
+Changed from the plan:
+
+- The camera turned from 45° to 16° yaw. Manhattan's grid runs about 29° off north, so 45° looked almost along the cross streets and hid one set of walls; 16° looks down the grid's diagonal.
+- Panning shimmered once there were small things to draw. The camera's distance along its view is now fixed, so depths stay the same to the last bit, and the vertex shader puts every corner on a sixteenth-of-a-pixel grid set by the camera's rotation alone. The margin drawn around the screen grew to two art pixels.
+- The crease highlight lifts each surface in its own hue: lifting toward cream turned blue glass grey.
+- The ground is sand and the road a warm asphalt, instead of the brief's lilac and violet, at the owner's request: with roofs mixed from the lilac, the whole city read purple. Shadows and outlines still lean purple.
+- Vertex data is dropped from memory once it is on the GPU, and a box flat against a wall skips its back face.
+- Open: about 1.7 million triangles and 180 MB of vertex data is fine on the laptop, but not yet measured on a phone. A smaller vertex format, or windows left out when zoomed far, would cut it.
+- Open: on the densest streets, the near row of buildings hides the street at street zoom, and the near side's shopfronts face away from the camera.
 
 ## 3. Life layer
 

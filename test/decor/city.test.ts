@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest"
+import { squashedHeight } from "../../src/decor/buildings"
+import { planCity } from "../../src/decor/city"
+import type { WallFrame } from "../../src/decor/plan"
+import { building, madeUpArea, place, rectangle, road, tree } from "./madeUpArea"
+
+// A street running east along z = 0, ten metres wide, and on its north side two buildings sharing a wall at x = 16:
+// a taller one with a cafe and a bakery inside, and a lower one beside it.
+const AREA = madeUpArea([
+  road("way/1", "residential", [
+    { x: -90, z: 0 },
+    { x: 90, z: 0 }
+  ]),
+  building("way/10", rectangle(0, -20, 16, -8), 20),
+  building("way/11", rectangle(16, -20, 26, -8), 10),
+  place("node/20", { x: 4, z: -10 }, { amenity: "cafe", name: "Made-up Cafe" }),
+  place("node/21", { x: 12, z: -10 }, { shop: "bakery" }),
+  place("node/22", { x: 22, z: -10 }, { amenity: "school" }),
+  tree("tree/30", { x: -20, z: -6.5 }, 30),
+  place("node/40", { x: -30, z: -6 }, { amenity: "bench" }),
+  place("node/41", { x: 40, z: 6 }, { emergency: "fire_hydrant" }),
+  place("node/42", { x: -40, z: 7 }, { railway: "subway_entrance" })
+])
+const PLAN = planCity(AREA)
+const TALL = squashedHeight(20)
+const LOW = squashedHeight(10)
+
+const near = (value: number, target: number): boolean => Math.abs(value - target) < 1e-6
+const onPartyWall = (frame: WallFrame): boolean => near(frame.from.x, 16) && near(frame.to.x, 16)
+const facesStreet = (frame: WallFrame): boolean => frame.outward.z > 0.999
+
+describe("planCity", () => {
+  it("draws a wall two buildings share only where the taller rises above the lower", () => {
+    const party = PLAN.walls.filter(({ frame }) => onPartyWall(frame))
+    expect(party).toHaveLength(1)
+    expect(party[0]?.bottom).toBeCloseTo(LOW, 9)
+    expect(party[0]?.top).toBeCloseTo(TALL, 9)
+    expect(party[0]?.frame.outward.x).toBeCloseTo(1, 9)
+  })
+
+  it("stands both fronts 4 m back from where the map puts them, still sharing their wall", () => {
+    const fronts = PLAN.walls.filter(({ frame }) => facesStreet(frame))
+    expect(fronts).toHaveLength(2)
+    for (const { frame } of fronts) {
+      expect(frame.from.z).toBeCloseTo(-12, 6)
+      expect(frame.to.z).toBeCloseTo(-12, 6)
+    }
+  })
+
+  it("puts no windows, doors or clutter on a wall that is part hidden", () => {
+    expect(PLAN.blocks.filter(({ frame }) => onPartyWall(frame))).toHaveLength(0)
+  })
+
+  it("gives every fully seen wall windows, and only fronts a door", () => {
+    const glassFrames = new Set(PLAN.blocks.filter(({ tone }) => tone === "glass").map(({ frame }) => frame))
+    const seen = PLAN.walls.filter(({ bottom }) => bottom === 0).map(({ frame }) => frame)
+    expect(seen.length).toBeGreaterThan(0)
+    for (const frame of seen) expect(glassFrames.has(frame)).toBe(true)
+    const doors = PLAN.blocks.filter(({ tone }) => tone === "door")
+    expect(doors.length).toBeGreaterThan(0)
+    for (const { frame } of doors) expect(facesStreet(frame)).toBe(true)
+  })
+
+  it("turns a cafe and a bakery into shopfronts on the street side of the building they stand in, side by side", () => {
+    const signs = PLAN.signs.toSorted((a, b) => a.kind.localeCompare(b.kind))
+    expect(signs.map(({ kind }) => kind)).toEqual(["bakery", "cafe"])
+    for (const sign of signs) {
+      expect(facesStreet(sign.frame)).toBe(true)
+      expect(sign.frame.from.x).toBeGreaterThanOrEqual(-1e-6)
+      expect(sign.frame.to.x).toBeLessThanOrEqual(16 + 1e-6)
+      expect(sign.along[0]).toBeGreaterThanOrEqual(0)
+      expect(sign.along[1]).toBeLessThanOrEqual(sign.frame.length)
+    }
+    // Where each shopfront starts and ends along the street, west to east: the first ends before the second begins.
+    const spans = signs
+      .map(({ frame, along }) => along.map((distance) => frame.from.x + frame.along.x * distance).toSorted((a, b) => a - b))
+      .toSorted((a, b) => (a[0] ?? 0) - (b[0] ?? 0))
+    expect(spans[0]?.[1]).toBeLessThanOrEqual(spans[1]?.[0] ?? Number.NaN)
+  })
+
+  it("puts out the cafe's tables on the sidewalk, and nothing for a school", () => {
+    const tables = PLAN.props.filter(({ model }) => model === "cafeTable")
+    expect(tables).toHaveLength(2)
+    for (const table of tables) {
+      expect(table.z).toBeGreaterThan(-12)
+      expect(table.z).toBeLessThan(-5)
+    }
+    expect(PLAN.signs.some(({ frame }) => frame.from.x > 16 + 1e-6)).toBe(false)
+  })
+
+  it("stands a tree where the city's records put it", () => {
+    const trees = PLAN.props.filter(({ model }) => model === "tree" || model === "tallTree")
+    expect(trees).toHaveLength(1)
+    expect(trees[0]?.x).toBeCloseTo(-20, 6)
+    expect(trees[0]?.z).toBeCloseTo(-6.5, 6)
+  })
+
+  it("places tagged street furniture at its point: a bench facing the street, a subway stair running along it", () => {
+    const bench = PLAN.props.find(({ model }) => model === "bench")
+    expect(bench?.x).toBeCloseTo(-30, 6)
+    expect(bench?.z).toBeCloseTo(-6, 6)
+    expect(bench?.front.z).toBeCloseTo(1, 6)
+    const stair = PLAN.props.find(({ model }) => model === "subwayEntrance")
+    expect(stair?.x).toBeCloseTo(-40, 6)
+    expect(Math.abs(stair?.front.x ?? 0)).toBeCloseTo(1, 6)
+  })
+
+  it("adds lamps and hydrants along the street at the curb, never in a building, on the road, or next to the map's own", () => {
+    const lamps = PLAN.props.filter(({ model }) => model === "lamp")
+    const hydrants = PLAN.props.filter(({ model }) => model === "hydrant")
+    expect(lamps.length).toBeGreaterThanOrEqual(6)
+    expect(hydrants.length).toBeGreaterThanOrEqual(2)
+    for (const { x, z } of [...lamps, ...hydrants]) {
+      expect(Math.abs(z)).toBeGreaterThan(5)
+      expect(Math.abs(z)).toBeLessThan(6)
+      expect(x >= 0 && x <= 26 && z >= -20 && z <= -8).toBe(false)
+    }
+    const tagged = hydrants.filter(({ x, z }) => near(x, 40) && near(z, 6))
+    expect(tagged).toHaveLength(1)
+    for (const { x, z } of hydrants) if (!near(x, 40)) expect(Math.hypot(x - 40, z - 6)).toBeGreaterThanOrEqual(40)
+  })
+
+  it("sets roof clutter on the roof it belongs to, at that roof's height", () => {
+    const roofModels = new Set(["waterTower", "bulkhead", "roofGarden", "chimney", "roofVent"])
+    const onRoofs = PLAN.props.filter(({ model }) => roofModels.has(model))
+    expect(onRoofs.length).toBeGreaterThan(0)
+    for (const { x, y, z } of onRoofs) {
+      const inTall = x > 0 && x < 16 && z > -20 && z < -8
+      const inLow = x > 16 && x < 26 && z > -20 && z < -8
+      expect(inTall || inLow).toBe(true)
+      expect(y).toBeCloseTo(inTall ? TALL : LOW, 9)
+    }
+  })
+
+  it("plans the same city from the same map every time", () => {
+    expect(planCity(AREA)).toEqual(PLAN)
+  })
+
+  it("draws a triumphal arch as stone blocks, with no walls or roof of its own", () => {
+    const plan = planCity(madeUpArea([building("way/50", rectangle(-9, -2, 9, 2), 20.5, { building: "triumphal_arch" })]))
+    expect(plan.walls).toHaveLength(0)
+    expect(plan.roofs).toHaveLength(0)
+    expect(plan.blocks.length).toBeGreaterThan(0)
+    expect(plan.blocks.every(({ tone }) => tone === "wallStone" || tone === "trim")).toBe(true)
+  })
+})

@@ -100,3 +100,23 @@ export function isNeutral(hex: string): boolean {
   const [r, g, b] = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16))
   return Math.max(r ?? 0, g ?? 0, b ?? 0) - Math.min(r ?? 0, g ?? 0, b ?? 0) <= 6
 }
+
+/** The mean colour of the darkest pixels in a picture, as many of them as share of the whole, by perceived lightness. */
+export function meanOfDarkest(colorCounts: Readonly<Record<string, number>>, share: number): { r: number; g: number; b: number } {
+  const colors = Object.entries(colorCounts).map(([hex, count]) => {
+    const [r, g, b] = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16)) as [number, number, number]
+    return { r, g, b, count, lightness: 0.2126 * r + 0.7152 * g + 0.0722 * b }
+  })
+  colors.sort((a, b) => a.lightness - b.lightness)
+  const wanted = share * colors.reduce((sum, { count }) => sum + count, 0)
+  const total = { r: 0, g: 0, b: 0, count: 0 }
+  for (const { r, g, b, count } of colors) {
+    const taken = Math.min(count, wanted - total.count)
+    if (taken <= 0) break
+    total.r += r * taken
+    total.g += g * taken
+    total.b += b * taken
+    total.count += taken
+  }
+  return { r: total.r / total.count, g: total.g / total.count, b: total.b / total.count }
+}

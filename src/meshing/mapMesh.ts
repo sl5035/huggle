@@ -1,10 +1,14 @@
+import { MODELS } from "../art/models"
 import { PALETTE } from "../art/palette"
+import { TONES, type ToneName } from "../art/tones"
+import { planCity } from "../decor/city"
+import type { SignKind } from "../decor/shopfronts"
+import { isPath, roadWidth } from "../decor/street"
 import { createProjection, type GroundPoint, WASHINGTON_SQUARE_ARCH } from "../geo/projection"
 import type { MapArea } from "../map/schema"
-import { createRandom } from "../platform/random"
 import { type LinearColor, linearColor } from "./color"
-import { addExtrudedPolygon, addFlatPolygon, addRibbon, addSlab } from "./shapes"
-import { createTriangleBuilder, type MeshArrays } from "./triangles"
+import { addBlock, addFlatPolygon, addModel, addRibbon, addSign, addSlab, addWall } from "./shapes"
+import { createChunkedBuilder, type MeshArrays } from "./triangles"
 
 /** A rectangle of the ground in scene metres. */
 export interface GroundBounds {
@@ -15,82 +19,52 @@ export interface GroundBounds {
 }
 
 export interface MapMesh {
-  arrays: MeshArrays
+  /** The map in square cells of the ground, so the renderer can skip the ones out of view. */
+  chunks: MeshArrays[]
   /** The area the data covers; the plate under it reaches a little further. */
   bounds: GroundBounds
 }
 
-// Tall buildings are squashed more than short ones: charm over accuracy, and towers stop hiding the streets.
-const SQUASH_METERS = 22
+/** The words the shop signs say, by kind: user-facing text, handed in by whoever holds it. */
+export type SignWords = Readonly<Record<SignKind, string>>
+
+const CHUNK_METERS = 100
 const PLATE_MARGIN_METERS = 30
 const PLATE_DEPTH_METERS = 8
-const BUILT_BEFORE_WAR = 1940
 
 // Each kind of ground sits a few centimetres above the last, so where they overlap the right one shows.
-const LAYER_HEIGHT_METERS = { park: 0.02, plaza: 0.03, water: 0.04, path: 0.05, pedestrian: 0.055, road: 0.06 } as const
-
-const ROAD_WIDTH_METERS: Readonly<Record<string, number>> = {
-  trunk: 20,
-  primary: 18,
-  primary_link: 10,
-  secondary: 15,
-  secondary_link: 9,
-  tertiary: 12,
-  tertiary_link: 8,
-  unclassified: 9,
-  residential: 10,
-  living_street: 7,
-  service: 5,
-  pedestrian: 7,
-  footway: 2.4,
-  path: 2.4,
-  cycleway: 2
-}
-const DEFAULT_ROAD_WIDTH_METERS = 6
-const PATH_CLASSES = new Set(["footway", "path", "cycleway"])
+const LAYER_HEIGHT_METERS = { park: 0.02, plaza: 0.03, water: 0.04, path: 0.05, pedestrian: 0.055, road: 0.06, paint: 0.07 } as const
 
 const COLORS = {
-  ground: linearColor(PALETTE.sidewalkLilac),
+  ground: linearColor(PALETTE.sidewalkSand),
   plateSide: linearColor(PALETTE.warmBrick, PALETTE.shadowPurple, 0.55),
   road: linearColor(PALETTE.road),
-  path: linearColor(PALETTE.cream, PALETTE.sidewalkLilac, 0.35),
-  plaza: linearColor(PALETTE.sidewalkLilac, PALETTE.cream, 0.45),
+  path: linearColor(PALETTE.cream, PALETTE.sidewalkSand, 0.35),
+  plaza: linearColor(PALETTE.sidewalkSand, PALETTE.cream, 0.45),
   park: linearColor(PALETTE.parkGreen),
-  water: linearColor(PALETTE.water),
-  roof: linearColor(PALETTE.sidewalkLilac, PALETTE.shadowPurple, 0.3)
-}
-const OLD_WALLS = [PALETTE.brickRed, PALETTE.warmBrick, PALETTE.warmBrick, PALETTE.cream].map((hex) => linearColor(hex))
-const NEWER_WALLS = [PALETTE.cream, PALETTE.cream, PALETTE.warmBrick].map((hex) => linearColor(hex))
-
-/** How tall a building is drawn: close to true when low, much shorter when tall. */
-export function squashedHeight(heightMeters: number): number {
-  return SQUASH_METERS * Math.log1p(heightMeters / SQUASH_METERS)
+  water: linearColor(PALETTE.water)
 }
 
-/** A 32-bit FNV-1a hash, so each building keeps the same colour from run to run. */
-function seedOf(id: string): number {
-  let hash = 0x811c9dc5
-  for (let index = 0; index < id.length; index++) {
-    hash = Math.imul(hash ^ id.charCodeAt(index), 0x01000193)
-  }
-  return hash >>> 0
-}
-
-function wallColor(id: string, yearBuilt: number | undefined): LinearColor {
-  const choices = yearBuilt !== undefined && yearBuilt >= BUILT_BEFORE_WAR ? NEWER_WALLS : OLD_WALLS
-  return choices[Math.floor(createRandom(seedOf(id)).next() * choices.length)] ?? COLORS.ground
-}
-
-/** Every feature of an area as one set of flat-shaded triangles, on a plate of ground slightly larger than the area. */
-export function buildMapMesh(area: MapArea): MapMesh {
+/** Every feature of an area, decorated, as flat-shaded triangles on a plate of ground slightly larger than the area. */
+export function buildMapMesh(area: MapArea, signWords: SignWords): MapMesh {
   const projection = createProjection(WASHINGTON_SQUARE_ARCH)
   const toGround = ([lon, lat]: readonly [number, number]): GroundPoint => projection.toGround({ lon, lat })
   const [west, south, east, north] = area.area.bbox
   const southWest = toGround([west, south])
   const northEast = toGround([east, north])
   const bounds: GroundBounds = { minX: southWest.x, maxX: northEast.x, minZ: northEast.z, maxZ: southWest.z }
+  const toneColors = new Map<ToneName, LinearColor>()
+  const colorOf = (name: ToneName): LinearColor => {
+    let color = toneColors.get(name)
+    if (color === undefined) {
+      const tone: { base: keyof typeof PALETTE; toward?: keyof typeof PALETTE; amount?: number } = TONES[name]
+      color = linearColor(PALETTE[tone.base], tone.toward === undefined ? undefined : PALETTE[tone.toward], tone.amount ?? 0)
+      toneColors.set(name, color)
+    }
+    return color
+  }
 
-  const builder = createTriangleBuilder()
+  const builder = createChunkedBuilder(CHUNK_METERS)
   const plate = {
     minX: bounds.minX - PLATE_MARGIN_METERS,
     maxX: bounds.maxX + PLATE_MARGIN_METERS,
@@ -99,27 +73,25 @@ export function buildMapMesh(area: MapArea): MapMesh {
   }
   addSlab(builder, plate, -PLATE_DEPTH_METERS, 0, COLORS.ground, COLORS.plateSide)
 
-  for (const feature of area.features) {
-    const { properties, geometry } = feature
-    if (properties.kind === "building" && geometry.type === "Polygon") {
-      const rings = geometry.coordinates.map((ring) => ring.map(toGround))
-      addExtrudedPolygon(
-        builder,
-        rings,
-        squashedHeight(properties.heightMeters),
-        wallColor(properties.id, properties.yearBuilt),
-        COLORS.roof
-      )
-    } else if (properties.kind === "area" && geometry.type === "Polygon") {
+  for (const { properties, geometry } of area.features) {
+    if (properties.kind === "area" && geometry.type === "Polygon") {
       const rings = geometry.coordinates.map((ring) => ring.map(toGround))
       addFlatPolygon(builder, rings, LAYER_HEIGHT_METERS[properties.use], COLORS[properties.use])
     } else if (properties.kind === "road" && geometry.type === "LineString") {
       const line = geometry.coordinates.map(toGround)
-      const width = ROAD_WIDTH_METERS[properties.highway] ?? DEFAULT_ROAD_WIDTH_METERS
-      if (PATH_CLASSES.has(properties.highway)) addRibbon(builder, line, width, LAYER_HEIGHT_METERS.path, COLORS.path)
+      const width = roadWidth(properties.highway)
+      if (isPath(properties.highway)) addRibbon(builder, line, width, LAYER_HEIGHT_METERS.path, COLORS.path)
       else if (properties.highway === "pedestrian") addRibbon(builder, line, width, LAYER_HEIGHT_METERS.pedestrian, COLORS.plaza)
       else addRibbon(builder, line, width, LAYER_HEIGHT_METERS.road, COLORS.road)
     }
   }
-  return { arrays: builder.finish(), bounds }
+
+  const plan = planCity(area)
+  for (const wall of plan.walls) addWall(builder, wall.frame, wall.bottom, wall.top, colorOf(wall.tone))
+  for (const roof of plan.roofs) addFlatPolygon(builder, roof.rings, roof.height, colorOf(roof.tone))
+  for (const block of plan.blocks) addBlock(builder, block, colorOf(block.tone))
+  for (const prop of plan.props) addModel(builder, prop, MODELS[prop.model], colorOf)
+  for (const sign of plan.signs) addSign(builder, sign, signWords[sign.kind], colorOf(sign.tone))
+  for (const { corners, tone } of plan.paint) addFlatPolygon(builder, [[...corners, corners[0]]], LAYER_HEIGHT_METERS.paint, colorOf(tone))
+  return { chunks: builder.finish(), bounds }
 }

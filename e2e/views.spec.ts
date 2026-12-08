@@ -1,7 +1,10 @@
 import { expect, type Page, test } from "@playwright/test"
 import { PALETTE } from "../src/art/palette"
 import { t } from "../src/ui/strings"
-import { nextFrames, type ScreenshotSummary, summarize } from "./screenshots"
+import { isNeutral, meanOfDarkest, nextFrames, type ScreenshotSummary, summarize } from "./screenshots"
+
+/** The darkest 2% of a view: outlines, and the shaded sides of trees and buildings. */
+const DARKEST_SHARE = 0.02
 
 async function open(page: Page): Promise<void> {
   await page.goto("/")
@@ -9,11 +12,26 @@ async function open(page: Page): Promise<void> {
   await nextFrames(page)
 }
 
-/** Saves the view for a person to look at, and checks the map fills it: lit ground covers at least a quarter of it. */
-async function capture(page: Page, name: string): Promise<ScreenshotSummary> {
-  const summary = await summarize(page, await page.screenshot({ path: `screenshots/${name}.png` }))
-  const ground = [PALETTE.sidewalkLilac, PALETTE.road, PALETTE.parkGreen].reduce((sum, color) => sum + (summary.colorCounts[color] ?? 0), 0)
-  expect(ground / (summary.width * summary.height), `${name}: the share of the view that is ground`).toBeGreaterThan(0.25)
+/**
+ * Saves the view for a person to look at, and checks the map fills it: lit ground covers a seventh of most views, and
+ * under 1% when outlines swallow every surface. Checks the palette too: no grey or black, and shadows lean purple.
+ */
+async function capture(page: Page, name: string, leastGroundShare = 0.15): Promise<ScreenshotSummary> {
+  await page.screenshot({ path: `screenshots/${name}.png` })
+  // The credit and the buttons are drawn by the browser with smoothing, so the pixel checks look past them.
+  const overlay = page.locator("#overlay")
+  await overlay.evaluate((element) => element.style.setProperty("visibility", "hidden"))
+  const summary = await summarize(page, await page.screenshot())
+  await overlay.evaluate((element) => element.style.removeProperty("visibility"))
+
+  const ground = [PALETTE.sidewalkSand, PALETTE.road, PALETTE.parkGreen].reduce((sum, color) => sum + (summary.colorCounts[color] ?? 0), 0)
+  expect(ground / (summary.width * summary.height), `${name}: the share of the view that is ground`).toBeGreaterThan(leastGroundShare)
+  const neutral = Object.entries(summary.colorCounts).filter(([hex]) => isNeutral(hex))
+  expect(neutral, `${name}: no pixel should be grey or black`).toEqual([])
+  const darkest = meanOfDarkest(summary.colorCounts, DARKEST_SHARE)
+  expect(darkest.b, `${name}: the darkest pixels lean toward shadow purple, blue leading as in ${PALETTE.shadowPurple}`).toBeGreaterThan(
+    Math.max(darkest.r, darkest.g)
+  )
   return summary
 }
 
@@ -25,6 +43,27 @@ async function settle(page: Page): Promise<void> {
 test("street zoom, at the arch", async ({ page }) => {
   await open(page)
   await capture(page, "street")
+})
+
+/** Drags the view in pieces no longer than the window, as a person would. */
+async function dragBy(page: Page, rightCss: number, downCss: number): Promise<void> {
+  const pieces = Math.ceil(Math.max(Math.abs(rightCss), Math.abs(downCss)) / 600)
+  for (let piece = 0; piece < pieces; piece++) {
+    await page.mouse.move(640 - rightCss / pieces / 2, 400 - downCss / pieces / 2)
+    await page.mouse.down()
+    await page.mouse.move(640 + rightCss / pieces / 2, 400 + downCss / pieces / 2, { steps: 4 })
+    await page.mouse.up()
+  }
+  await nextFrames(page)
+}
+
+test("street zoom, on a shopping street", async ({ page }) => {
+  await open(page)
+  // MacDougal Street between West 3rd and Bleecker, 300 m west and 150 m south of the Arch, the area's busiest run of
+  // shops: at three CSS pixels to 0.15 m, looking down the grid's diagonal, it is 6560 pixels left and 630 down.
+  await dragBy(page, 6560, -630)
+  // Between rows of five-storey houses, only the far sidewalk shows past the near roofs: 1% before fronts stood back.
+  await capture(page, "shopping-street", 0.05)
 })
 
 test("closest zoom", async ({ page }) => {

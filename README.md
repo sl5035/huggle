@@ -4,15 +4,16 @@ Huggle is a location-sharing app for close friends and couples, where the map is
 
 This repository is the web prototype. It starts in New York, around Washington Square Park and the West Village.
 
-## Status: real blocks, drawn as pixel art
+## Status: warm streets, drawn as pixel art
 
 What works today:
 
 - **The real neighbourhood.** Washington Square Park, the NYU blocks and the West Village to Seventh Avenue South: 832 buildings at squashed real heights, the streets, the park paths and the fountain, from OpenStreetMap and NYC Open Data. A Web Worker turns them into meshes.
 - **The pixel look.** The city is drawn at low resolution in flat light steps that lean purple, outlined from depth and normals, and scaled up with hard edges: each art pixel is a crisp square three CSS pixels wide, two on a phone.
+- **Streets that feel lived in.** Every building takes a facade from its age and height, so no two neighbours match: brownstones with stoops, brick walk-ups with fire escapes, cast-iron fronts. Windows have flower boxes and AC units, and roofs carry water towers and gardens. Cafés, bakeries and florists from the map get big readable signs, striped awnings and tables on the sidewalk. The streets have zebra crosswalks and dashed yellow centre lines. Street trees stand where the city's records put them, with benches, lamps, hydrants, subway stairs, hot dog carts and the Washington Square Arch.
 - **A camera that never shimmers.** Drag to pan, pinch or scroll to zoom, and turn the view a quarter at a time with the buttons or Q and E. The camera moves in whole art pixels and slides the image by the fraction left over, so panning is smooth and still scenery stays the same pixel for pixel.
 
-Not built yet: facades and street details, trees, people and traffic, the zoom levels, friends and huggles, time of day and weather. The plan is in [docs/roadmap.md](docs/roadmap.md).
+Not built yet: people and traffic, the zoom levels, friends and huggles, time of day and weather. The plan is in [docs/roadmap.md](docs/roadmap.md).
 
 ## How it works
 
@@ -45,7 +46,7 @@ Work is branched from `dev` and merged back into `dev`. `dev` goes to `main` onl
 
 ## Layout
 
-- `src`: the app. `render/` draws, `ui/` holds every word on screen, and `art/`, `geo/`, `map/` and `meshing/` are plain data and logic that never touch three.js or the page.
+- `src`: the app. `render/` draws, `ui/` holds every word on screen, and `art/`, `geo/`, `map/`, `decor/` and `meshing/` are plain data and logic that never touch three.js or the page.
 - `scripts`: the data scripts, run by hand. `data`: the map they wrote.
 - `test`: unit tests. `e2e`: browser tests that read the pixels of a real page.
 - `docs`: the brief, the art direction, the roadmap and the data sources.

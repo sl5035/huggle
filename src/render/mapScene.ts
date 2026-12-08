@@ -13,14 +13,27 @@ export function createEmptyScene(): THREE.Scene {
   return scene
 }
 
-/** The sky and the map, as one mesh with one material. */
-export function createMapScene(mesh: MapMesh): THREE.Scene {
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute("position", new THREE.BufferAttribute(mesh.arrays.positions, 3))
-  geometry.setAttribute("normal", new THREE.BufferAttribute(mesh.arrays.normals, 3))
-  geometry.setAttribute("color", new THREE.BufferAttribute(mesh.arrays.colors, 3))
-  const map = new THREE.Mesh(geometry, createToonMaterial(SUN_DIRECTION))
-  // The whole map is one mesh: culling it as one would gain nothing.
-  map.frustumCulled = false
-  return createEmptyScene().add(map)
+/** Three floats a vertex that the page lets go of once they are on the GPU: the decorated map runs to hundreds of megabytes. */
+function uploadedThenDropped(array: Float32Array): THREE.BufferAttribute {
+  const attribute = new THREE.BufferAttribute(array, 3)
+  attribute.onUpload(() => {
+    attribute.array = new Float32Array(0)
+  })
+  return attribute
+}
+
+/** The sky and the map: one mesh per chunk of the ground, sharing one material, each skipped when out of view. */
+export function createMapScene(mesh: MapMesh, metersPerArtPixel: THREE.IUniform<number>): THREE.Scene {
+  const scene = createEmptyScene()
+  const material = createToonMaterial(SUN_DIRECTION, metersPerArtPixel)
+  for (const chunk of mesh.chunks) {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute("position", uploadedThenDropped(chunk.positions))
+    geometry.setAttribute("normal", uploadedThenDropped(chunk.normals))
+    geometry.setAttribute("color", uploadedThenDropped(chunk.colors))
+    // Culling needs the bounds, so they are measured while the positions are still here.
+    geometry.computeBoundingSphere()
+    scene.add(new THREE.Mesh(geometry, material))
+  }
+  return scene
 }
