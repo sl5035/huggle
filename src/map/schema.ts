@@ -73,3 +73,12 @@ export const MAP_AREA_SCHEMA = z.object({
 
 export type MapArea = z.infer<typeof MAP_AREA_SCHEMA>
 export type MapFeature = MapArea["features"][number]
+
+/** An area's map data, checked against the format; the error names every place the data breaks it. */
+export function parseMapArea(json: unknown): MapArea {
+  const result = MAP_AREA_SCHEMA.safeParse(json)
+  if (!result.success) {
+    throw new Error(`The map data does not match the map format:\n${z.prettifyError(result.error)}`)
+  }
+  return result.data
+}

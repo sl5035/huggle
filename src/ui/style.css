@@ -56,3 +56,40 @@ body {
 .frame-rate:empty {
   display: none;
 }
+
+.status {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--cream) 90%, transparent);
+  font-size: 14px;
+}
+
+.turns {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 8px;
+}
+
+.turn {
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--shadowPurple);
+  border-radius: 12px;
+  background: var(--cream);
+  color: var(--shadowPurple);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--shadowPurple);
+}
+
+.turn:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}

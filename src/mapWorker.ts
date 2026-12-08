@@ -1,0 +1,25 @@
+import { parseMapArea } from "./map/schema"
+import { buildMapMesh } from "./meshing/mapMesh"
+import type { MapRequest, MapResponse } from "./meshing/messages"
+import { fetchJson } from "./platform/http"
+
+// The page's own typings describe a window; a worker's global scope differs in these two members.
+interface WorkerScope {
+  onmessage: ((event: MessageEvent<MapRequest>) => void) | null
+  postMessage(message: MapResponse, transfer?: Transferable[]): void
+}
+const scope = self as unknown as WorkerScope
+
+async function answer(request: MapRequest): Promise<void> {
+  try {
+    const mesh = buildMapMesh(parseMapArea(await fetchJson(request.url)))
+    const { positions, normals, colors } = mesh.arrays
+    scope.postMessage({ kind: "mesh", mesh }, [positions.buffer, normals.buffer, colors.buffer])
+  } catch (error) {
+    scope.postMessage({ kind: "failed", message: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+scope.onmessage = (event) => {
+  void answer(event.data)
+}

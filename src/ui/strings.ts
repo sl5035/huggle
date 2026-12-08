@@ -1,7 +1,11 @@
 /** Every word a user can see, by key. A value may hold {placeholders}, which t() fills in. */
 export const STRINGS = {
   "attribution.openStreetMap": "© OpenStreetMap contributors",
-  "debug.framesPerSecond": "{count} fps"
+  "debug.framesPerSecond": "{count} fps",
+  "map.loading": "Unfolding the neighborhood…",
+  "map.failed": "The map didn't load. Reloading the page usually helps.",
+  "view.turnLeft": "Turn the view left",
+  "view.turnRight": "Turn the view right"
 } as const
 
 export type StringKey = keyof typeof STRINGS

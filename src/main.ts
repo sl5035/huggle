@@ -1,33 +1,71 @@
+import mapUrl from "../data/washington-square.geojson?url"
+import type { MapRequest, MapResponse } from "./meshing/messages"
 import { createSystemClock } from "./platform/clock"
 import { startFrameLoop } from "./platform/frameLoop"
-import { createCamera, fitCamera } from "./render/camera"
+import { createCameraRig, streetMetersPerArtPixel } from "./render/cameraRig"
+import { createEmptyScene, createMapScene } from "./render/mapScene"
 import { createPixelRenderer } from "./render/pixelRenderer"
-import { createStandInScene } from "./render/standInScene"
+import { listenForViewInput } from "./ui/input"
 import { mountOverlay } from "./ui/overlay"
 import "./ui/style.css"
+
+function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
+  const clock = createSystemClock()
+  const pixels = createPixelRenderer(canvas)
+  const resize = (): void => pixels.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio)
+  resize()
+  window.addEventListener("resize", resize)
+  const rig = createCameraRig({
+    // Scene coordinates are measured from Washington Square Arch, so this starts the view on it.
+    focus: { x: 0, z: 0 },
+    metersPerArtPixel: streetMetersPerArtPixel(pixels.artSize)
+  })
+  let scene = createEmptyScene()
+  let mapDrawn = false
+
+  const overlay = mountOverlay(overlayRoot, {
+    showFrameRate: import.meta.env.DEV,
+    turn: (direction) => rig.turn(direction, clock.now())
+  })
+  const toArt = (css: number): number => css / pixels.cssPixelsPerArtPixel
+  listenForViewInput(canvas, {
+    drag: (rightCss, downCss) => rig.drag(toArt(rightCss), toArt(downCss)),
+    zoom: (factor, rightCss, downCss) => rig.zoom(factor, toArt(rightCss), -toArt(downCss)),
+    turn: (direction) => rig.turn(direction, clock.now())
+  })
+
+  const worker = new Worker(new URL("./mapWorker.ts", import.meta.url), { type: "module" })
+  worker.onmessage = (event: MessageEvent<MapResponse>) => {
+    const response = event.data
+    if (response.kind === "mesh") {
+      scene = createMapScene(response.mesh)
+      rig.limitTo(response.mesh.bounds)
+      overlay.mapLoaded()
+    } else {
+      console.error(response.message)
+      overlay.mapFailed()
+    }
+    worker.terminate()
+  }
+  worker.postMessage({ url: mapUrl } satisfies MapRequest)
+
+  startFrameLoop(clock, (timeMs) => {
+    const shift = rig.update(timeMs)
+    pixels.fitCamera(rig.camera, rig.metersPerArtPixel)
+    pixels.render(scene, rig.camera, shift)
+    overlay.frameDrawn(timeMs)
+    // Screenshots wait for these: the first frame, then the first frame with the map in it.
+    canvas.dataset["firstFrame"] ??= "drawn"
+    if (!mapDrawn && scene.children.length > 0) {
+      canvas.dataset["map"] = "drawn"
+      mapDrawn = true
+    }
+  })
+}
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")
 const overlayRoot = document.querySelector<HTMLElement>("#overlay")
 if (canvas === null || overlayRoot === null) {
   throw new Error("index.html must hold a canvas#scene and a div#overlay")
 }
-
-const clock = createSystemClock()
-const pixels = createPixelRenderer(canvas)
-const camera = createCamera()
-const scene = createStandInScene()
-const overlay = mountOverlay(overlayRoot, import.meta.env.DEV)
-
-function resize(): void {
-  pixels.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio)
-  fitCamera(camera, pixels.artSize)
-}
-resize()
-window.addEventListener("resize", resize)
-
-startFrameLoop(clock, (timeMs) => {
-  pixels.render(scene, camera)
-  overlay.frameDrawn(timeMs)
-  // Screenshots wait for this: before it, the canvas is blank.
-  canvas.dataset["firstFrame"] ??= "drawn"
-})
+start(canvas, overlayRoot)

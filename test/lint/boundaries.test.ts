@@ -34,7 +34,10 @@ describe("layers", () => {
   it.each([
     ["src/geo/probe.ts", "../platform/clock"],
     ["src/map/probe.ts", "../geo/projection"],
+    ["src/meshing/probe.ts", "../art/palette"],
+    ["src/meshing/probe.ts", "../map/schema"],
     ["src/render/probe.ts", "three"],
+    ["src/render/probe.ts", "../meshing/mapMesh"],
     ["src/render/probe.ts", "../art/palette"],
     ["src/render/probe.ts", "../map/schema"],
     ["src/ui/probe.ts", "../art/palette"],
@@ -47,14 +50,17 @@ describe("layers", () => {
     ["src/platform/probe.ts", "../geo/projection"],
     ["src/art/probe.ts", "../platform/clock"],
     ["src/geo/probe.ts", "../map/schema"],
-    ["src/geo/probe.ts", "../render/camera"],
+    ["src/geo/probe.ts", "../render/cameraRig"],
     ["src/geo/probe.ts", "three"],
     ["src/geo/probe.ts", "three/addons/utils/BufferGeometryUtils.js"],
     ["src/map/probe.ts", "../ui/strings"],
-    ["src/map/deeper/probe.ts", "../../render/camera"],
+    ["src/map/deeper/probe.ts", "../../render/cameraRig"],
+    ["src/meshing/probe.ts", "three"],
+    ["src/meshing/probe.ts", "../render/cameraRig"],
     ["src/render/probe.ts", "../ui/strings"],
+    ["src/render/probe.ts", "../mapWorker"],
     ["src/ui/probe.ts", "three"],
-    ["src/ui/probe.ts", "../render/camera"],
+    ["src/ui/probe.ts", "../render/cameraRig"],
     ["src/ui/probe.ts", "../main"]
   ])("%s may not import %s", async (file, specifier) => {
     expect(await rulesBroken(file, `import "${specifier}"`)).toEqual(["no-restricted-imports"])
@@ -93,6 +99,7 @@ describe("seams", () => {
 describe("the page", () => {
   it("world code may not touch it", async () => {
     expect(await rulesBroken("src/geo/probe.ts", "export const x = document.title")).toEqual(["no-restricted-globals"])
+    expect(await rulesBroken("src/meshing/probe.ts", "export const x = self.postMessage")).toEqual(["no-restricted-globals"])
     expect(await rulesBroken("src/map/probe.ts", "export const x = window.innerWidth")).toEqual(["no-restricted-globals"])
   })
 
@@ -108,12 +115,23 @@ describe("structure", () => {
     ])
   })
 
-  it("only main.ts sits directly in src/", async () => {
+  it("only the entry files sit directly in src/, and they may import any folder", async () => {
     expect(await rulesBroken("src/helpers.ts", "export const x = 1")).toEqual(["no-restricted-syntax"])
-    expect(await lint("src/main.ts", 'import "./render/camera"')).toEqual([])
+    expect(await lint("src/main.ts", 'import "./render/cameraRig"')).toEqual([])
+    expect(await lint("src/mapWorker.ts", 'import "./meshing/mapMesh"')).toEqual([])
   })
 
   it.each(["export default 1", "export enum Zoom { Street }"])("`%s` is refused", async (code) => {
     expect(await rulesBroken("src/render/probe.ts", code)).toEqual(["no-restricted-syntax"])
+  })
+})
+
+describe("the data scripts", () => {
+  it("may take the world code of src/ and reach the network", async () => {
+    expect(await lint("scripts/probe.ts", 'import "../src/map/schema.ts"\nexport const x = fetch("https://example.org")')).toEqual([])
+  })
+
+  it.each(["../src/render/pixelRenderer.ts", "../src/ui/strings.ts", "../src/main.ts"])("may not import %s", async (specifier) => {
+    expect(await rulesBroken("scripts/probe.ts", `import "${specifier}"`)).toEqual(["no-restricted-imports"])
   })
 })
