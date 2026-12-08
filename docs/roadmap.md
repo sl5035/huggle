@@ -1,0 +1,102 @@
+# Roadmap
+
+The build plan for the web prototype. Each step lists what is built and the check that says it is done. At the end of each step, the owner sees screenshots and how to run it. Nothing counts as working until it has been run and shown.
+
+This page may name steps by number; code comments, commits and pull requests never do.
+
+## Where it stands
+
+| Step | State |
+|---|---|
+| 0. Foundations | Done 2026-12-08 |
+| 1. Pixel renderer on real blocks | Next |
+| 2. Warmth | |
+| 3. Life layer | |
+| 4. Zoom levels | |
+| 5. Friends and the huggle | |
+| 6. Time of day and weather | |
+| 7. Couples and trust (proposed) | Waiting on the owner |
+
+## 0. Foundations (done)
+
+Built: the project's tooling (pnpm, Vite, TypeScript, ESLint, Prettier, Vitest, Playwright, CI); the layer rules and the test that pins them; the seams (clock, frame loop, seeded random); the projection around Washington Square Arch; the map format; the pipeline that draws small and scales up in whole pixels; a stand-in scene; the overlay with the map credit; all user-facing text behind `t()`, with the banned-word test.
+
+Checked: `pnpm check` passes. `pnpm e2e` finds the sky exactly the palette's sky, and every colour change along a row on a 6-device-pixel boundary (3 CSS pixels at 2× density).
+
+## 1. Pixel renderer on real blocks
+
+- Fetch the test area once and keep it in `data/`, validated by the map format: buildings, heights, roads, parks and shops from OpenStreetMap; footprints, heights and trees from NYC Open Data. Add the stand-in generator that writes the same format.
+- Turn the data into meshes in a Web Worker: buildings squashed and pulled back from the street, roads, sidewalks, the park.
+- Toon lighting in 3–4 steps toward shadow purple; outlines from depth and normals; an optional ordered dither.
+- The camera snaps to the art-pixel grid, with the leftover fraction applied when scaling up, so panning is smooth and stable. Pan, pinch and wheel zoom, 90° turns.
+- Tune the street scale (see "Scale" in `docs/art-direction.md`) and the pixel size on a phone.
+
+Checks: screenshots wide and close; a shimmer test that pans in fractions of a pixel for 120 frames and finds still scenery unchanged, pixel for pixel; the frame rate over 10 s in Chrome; unit tests of the data cleaning; a local-network address for the owner's phone.
+
+## 2. Warmth
+
+- Facades per building from a seeded choice: brownstone, walk-up, cast iron, modern. Age and height from NYC Open Data help choose. Windows, doors, cornices, flower boxes, AC units, fire escapes.
+- Shopfronts with oversized readable signs and awnings, from decoration rules on OpenStreetMap tags (bakery, café, florist, park and more).
+- NYC props: water towers, stoops, subway globes, hot dog carts, benches, lamps, hydrants. Lived-in roofs.
+- Street trees at their real positions. The first Washington Square Arch.
+
+Checks: screenshots beside the references; a test per decoration rule from tags to props; an automatic palette check (no pure grey or black, and the darkest pixels lean purple); the frame rate again.
+
+## 3. Life layer
+
+- Road and sidewalk networks, with traffic lights.
+- Pedestrians who walk, wait at crossings, go in and out of shops, sit on benches and walk dogs. Cars, taxis and buses that stop at red.
+- Pigeons, steam, flags, laundry, a cat on a stoop; a plane or a balloon crossing the sky.
+- How busy it is follows the hour. Only what is on screen, plus a margin, is simulated.
+
+Checks: screenshots and a short frame sequence; simulation tests (cars stop at red and keep to roads); a count showing nothing off screen is simulated; the frame rate with a full crowd.
+
+## 4. Zoom levels
+
+- Neighbourhood: chunky blocks, landmarks, small cars.
+- City: a storybook landscape of borough islands, hills, sparkling rivers, boats and clouds.
+- Clouds part as you zoom in; levels dissolve into each other pixel by pixel.
+
+Checks: screenshots at each level and between levels; the frame rate while zooming.
+
+## 5. Friends and the huggle
+
+- Six to eight made-up friends with simulated days. Avatars built from parts (hair, outfit, colours, one accessory), in the proportions of the character reference.
+- Activities that fit the place: Zzz at home, coffee at a café, walking, the subway, driving.
+- Drawn above buildings, glowing where hidden, with a name and battery bubble on a pin and a dashed line to the spot. A different look at each zoom.
+- A friends tray that flies the camera to a friend. Arrows at the screen's edge for friends off screen are a suggestion, not yet agreed.
+- The huggle: hearts and a hug, vibration where the browser allows. Friends who are together stand side by side and hug.
+
+Checks: screenshots; a timed test that taps each friend in the tray from far away and finds them on screen, visible or glowing, within 2 s; a test that a hidden friend glows; the banned-word test over every new string.
+
+## 6. Time of day and weather
+
+- The sun follows the New York clock: golden mornings, golden hour, dusk, night. Lit windows, street lamps, headlights.
+- Rain and snow from real New York weather, with a manual override.
+
+Checks: a grid of screenshots, three zoom levels by four times of day by clear, rain and snow; the frame rate with weather on.
+
+## 7. Couples and trust (proposed)
+
+Not in the brief's list of steps, though the brief asks for all of it: couples mode (a shared home, "arrived safely" notes, a "thinking of you" heart, a distance line), favourite places, the privacy controls (ghost mode, freeze, approximate sharing, removing a friend, the opt-in flow) and an avatar editor.
+
+Checks: screenshots of each flow; the banned-word test.
+
+## Done means
+
+60 fps in a laptop browser and smooth on a mid-range phone browser at street zoom; no shimmer when panning; any friend found within 2 seconds; screenshots at every zoom level, by day and by night.
+
+## Open questions
+
+Asked of the owner on 2026-12-08 and not yet answered. Until they are, the work goes ahead on the default given.
+
+| Question | Default meanwhile |
+|---|---|
+| Which phone is "mid-range", and is it an iPhone or an Android? | Frame rate measured on the laptop; a local-network address for the owner to try on a phone |
+| Is step 7 part of this prototype? | Not started until the owner says |
+| Is the test area right: about 0.75 × 0.65 km, from `-74.0035, 40.7280` to `-73.9945, 40.7340`? It holds the park, the NYU blocks to University Place, and the West Village to Seventh Avenue South. | That area |
+| Should it reach west to the Hudson River Park piers, for water and boats at street zoom? | No |
+| Outside the test area, what does zooming in show? | The storybook view only: the clouds do not part there |
+| May real New York weather come from the National Weather Service (free, no key, sent only New York's coordinates)? | Weather set by hand |
+| Which licence, if any, does the code take? | None: all rights reserved |
+| Is a GitHub repository wanted, and should it be private? | Local git only, nothing committed |

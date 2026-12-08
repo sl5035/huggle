@@ -1,0 +1,19 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.log
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/
+*.local
+
+# Screenshots the browser tests write: they are shown in reviews, not kept.
+screenshots/
+
+# Reference art made by other people. It guides the look and must never ship or be copied.
+reference/

@@ -1,0 +1,176 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working in this repository. It stands alone: the pages in `docs/` go deeper, and nothing here depends on them.
+
+## What this is
+
+**Huggle** is a location-sharing app for close friends and couples. Its map is a cozy, living pixel-art city: opening it should feel like peeking into a tiny, warm world where your people are, not like checking up on them. It starts in New York City, around Washington Square Park and the West Village.
+
+This repository is the web prototype. It finds out what works before the final iOS stack (Unity, Godot, or Swift and Metal) is chosen.
+
+- **A browser, no backend.** Vite, TypeScript and three.js on WebGL2. Friends are made-up data with simulated movement. No real location is collected or sent anywhere.
+- **Real places, original art.** Streets and buildings come from OpenStreetMap and NYC Open Data, fetched by scripts and kept in the repository. Every model, character and texture is made here.
+- **A real 3D scene drawn as pixel art.** The scene is drawn small, then scaled up with hard edges, under an orthographic camera that moves in whole pixels.
+
+**What shapes every decision.** Huggle competes on warmth, not accuracy. When a choice trades accuracy for charm (squashed buildings, wider streets, bigger signs), choose charm. Two things never give way: a friend is shown where they are, and a friend can be found at a glance. And it must feel alive: a frame of an empty, still street is a regression even when nothing is broken.
+
+The budget is 60 fps in a laptop browser and smooth on a mid-range phone at street zoom, with no shimmer while panning. Work that adds geometry, agents or render passes measures the frame rate before and after.
+
+## Architecture
+
+| Part | Runs as | Owns | Never does |
+|---|---|---|---|
+| **World** (`art/`, `geo/`, `map/`) | Plain TypeScript: in the page, in a worker, or under Node in a test | The palette and models as data, positions, the map format | Import three.js or touch the page |
+| **Renderer** (`render/`) | The page's main thread, three.js on WebGL2 | Meshes, materials, the pixel pipeline, the camera | Decide what happens in the world, or hold words a user reads |
+| **Interface** (`ui/`) | DOM over the canvas | Every word on screen, buttons, the map credit | Draw into the 3D scene or import three.js |
+| **Seams** (`platform/`) | Wherever the code that is handed them runs | The clock, frames, timers, randomness, the network | Hold product logic |
+
+`main.ts` builds the seams and wires the parts together.
+
+```
+src/          the app
+test/         unit tests (Vitest), one folder per folder of src/, and the test that pins the lint
+e2e/          browser tests (Playwright): screenshots, and what only real pixels can show
+docs/         the brief, the art direction, the roadmap, the data sources
+reference/    reference art by other people: git-ignored, never shipped, never copied
+```
+
+Inside `src/`:
+
+| Folder | Holds |
+|---|---|
+| `platform/` | The seams: `clock.ts`, `frameLoop.ts`, and `random.ts`, which is seeded |
+| `art/` | The palette, and later the voxel models as plain data |
+| `geo/` | Longitude and latitude to metres around Washington Square Arch, and back |
+| `map/` | The map format (`schema.ts`): one GeoJSON shape for fetched and generated data alike |
+| `render/` | The pixel pipeline (`pixelRenderer.ts`), the camera, the stand-in scene |
+| `ui/` | All user-facing text (`strings.ts` and `t()`), the overlay, the styles |
+
+**Built:** the pipeline that draws a scene small and scales it up so every art pixel covers a whole number of device pixels; an orthographic camera at 30° pitch; a stand-in scene of four blocks; the map format; the projection; the overlay with the map credit and, in development, a frame-rate readout. **Not built:** the data scripts and `data/`, the stand-in city generator, meshing in a worker, toon lighting, outlines, pixel snapping, pan, zoom and rotate, facades and decorations, people and traffic, the zoom levels, friends, time of day and weather.
+
+### Dependency rules
+
+The lint enforces these (`LAYERS` in `eslint.config.js`), and a test pins the lint (`test/lint/boundaries.test.ts`). A change to a rule is also a change to that test.
+
+```
+platform/   nothing of src; everything may import it
+art/        nothing of src
+geo/        platform
+map/        geo, platform
+render/     art, map, geo, platform, and three.js
+ui/         art, map, geo, platform
+main.ts     wires the rest; nothing imports it
+```
+
+- A new folder of `src/` needs a row in `LAYERS` first. Only `main.ts` sits directly in `src/`.
+- **Only `platform/` may read the clock, draw a random number, schedule a frame or a timer, or reach the network.** That covers `performance`, `Date.now()`, `new Date()`, `Math.random()`, `requestAnimationFrame`, `setTimeout`, `fetch` and three.js's `Clock`. Everything else is handed a clock and a seeded random source, so a given time and seed draw the same frame on every run, which is what makes screenshots comparable. Unit tests follow the same rule.
+- World code (`art/`, `geo/`, `map/`) never imports three.js or touches the page, so the simulation can move into a worker and the logic can be carried to the native app.
+
+## Non-negotiables
+
+Breaking any of these is a regression even when tests pass.
+
+- **Trust comes first.** Sharing is mutual and opt-in. Ghost mode, freezing a location, sharing only the neighbourhood and removing a friend are always one step away. No stranger ever appears on the map. No ads, no analytics, no selling location data.
+- **Caring words.** User-facing text never says "track", "spy" or "watch", in any form. Every string a user can see lives in `src/ui/strings.ts`, and `test/ui/strings.test.ts` fails on those words.
+- **Made-up people.** Pedestrians and mock friends are fictional and never stand for real people.
+- **Original art only.** Nothing is copied from Stardew Valley, Nintendo, or the reference art (an eBoy-style pixel city, a Shutterstock voxel street, Max Gogh's voxel characters, isopolis). Reference images stay in `reference/`, which git ignores.
+- **No Google map data.** Never Google Maps or Google 3D tiles, nor anything made from them, which rules out the output of isometric.nyc and isopolis.
+- **Credit the map.** "© OpenStreetMap contributors" is on screen whenever OpenStreetMap data is. Map data in the repository stays under the ODbL.
+- **No map calls at runtime.** The app reads data files that scripts built. It never calls OpenStreetMap, Overpass or NYC Open Data itself.
+- **Licences are checked before code is reused.** No GPL, AGPL or CC-BY-SA code. Code adapted from an MIT or Apache project keeps its notice in `NOTICE`. `KodyJKing/hello-threejs` has no licence: read it, never copy from it.
+- **Positions stay true.** Buildings may be squashed and streets widened, but a longitude and latitude always land on the same spot, so a friend stands on the right corner.
+- **Friends stay findable.** A friend is drawn above buildings, with a glow where something hides them. No decoration covers a friend.
+- **Pixels stay put.** Panning never shimmers: the camera moves in whole art pixels.
+- **No grey, no black.** Every colour comes from the palette or is derived from it, and shadows and outlines lean toward shadow purple.
+
+## Commands
+
+- `pnpm install` installs everything.
+- `pnpm check` runs the lint, the format check, the typecheck and every unit test. **It must pass before every commit.** It does not run the browser tests.
+- `pnpm format` rewrites files to the formatter's style.
+- `pnpm dev` serves the app at http://localhost:5173 and reloads it as files change. `pnpm dev --host` also serves it on the local network, to open on a phone on the same Wi-Fi.
+- `pnpm build` builds the app into `dist/`, and `pnpm preview` serves that build.
+- `pnpm e2e` starts the app and runs the browser tests in the installed Google Chrome. They write their screenshots to `screenshots/`.
+
+## Testing
+
+- **Unit tests cover the world and the rules.** They run under Node with no network, no clock and no page, and use the seams: a fixed clock, `createRandom(seed)`.
+- **Browser tests cover what only pixels show.** They read the screenshot itself: colours, edges, whether a friend can be seen. Look at every screenshot a change produces: a passing test is not a good-looking frame.
+- **A shader is checked in a browser.** A shader that does not compile still passes the typecheck and every unit test.
+- **No test reaches the network.** Tests of data code use small files written for the test, never a live source.
+- **A limit is tested as the number it is.**
+- **A bug fix starts with a test that fails,** and that test stays.
+
+| Change | Must include |
+|---|---|
+| The camera or the pixel pipeline | The browser tests passing, and screenshots before and after |
+| More geometry, agents or render passes | The frame rate before and after, on the same machine |
+| A user-facing string | Its entry in `src/ui/strings.ts`, shown through `t()` |
+| The map format | `src/map/schema.ts`, its test, the fetch scripts and the stand-in generator, changed together |
+| A new data source | Its licence and attribution in `docs/data.md`, its credit on screen if it asks for one, and a small sample for tests |
+| Code adapted from another project | Its licence checked, and its notice in `NOTICE` |
+| A new decoration rule | A test from the tags to the props it places |
+
+## Conventions
+
+### Git workflow
+
+- **Branch from `dev`, and open the pull request into `dev`.** `dev` goes to `main` only for a release. Never open a pull request into `main` for ordinary work.
+- Branches are `feature/…`, `fix/…`, `test/…`, `chore/…` or `docs/…` plus a short kebab-case description. Bot branches keep the names the bot gives them.
+- Commits are bare conventional commits, a type prefix and no scope: `feat: …`, `fix: …`, `chore: …`, `test: …`, `docs: …`.
+- The check runs on every pull request, and again after a merge on `dev` and on `main`.
+
+### Writing style
+
+Code comments, commit messages, pull request titles and summaries, branch names and issue text must make sense on their own:
+
+- **Never reference phase, milestone or step numbers.**
+- **Never reference a document path** as a substitute for explanation.
+- Describe every change by **what it does and why**, in its own words.
+
+### Code comments
+
+- Only the most essential comments: omit anything the code already says.
+- At most two lines, self-contained, saying why rather than what.
+- `/** */` doc comments go on exported declarations whose name and types do not say everything: one sentence, ending in a period, directly over what it describes.
+- TODOs read `// TODO: <issue link> - <what to do>`, name no person, and state a concrete trigger or date.
+
+### TypeScript
+
+Follows the [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html); where it conflicts with the rules here, these win. When in doubt, match the code around you.
+
+- **Layout:** ESLint and Prettier are configured at the root, and their output wins. No semicolons, double quotes, lines up to 140 characters.
+- **Imports:** named exports only. Type-only imports use `import type` or an inline `type`. Node built-ins use the `node:` prefix. three.js is imported whole, as `import * as THREE from "three"`.
+- **Types:** `strict` and `noUncheckedIndexedAccess` stay on. No `any`: take `unknown` and narrow it. Never `@ts-ignore` or `@ts-expect-error`. Avoid non-null assertions.
+- **Boundaries:** data that crosses a boundary (a data file, a URL parameter, later the network) is validated with a zod schema on the way in.
+- **Declarations:** `const` by default, never `var`. String-literal unions, not `enum`. Interfaces for object shapes, `type` for unions and aliases. No mutable module-level state. `===` and `!==`.
+- **Errors:** throw `Error` or a subclass whose name ends in `Error`. Never swallow an error: an empty `catch` is allowed only at a deliberate isolation boundary, with a comment saying why.
+- **Promises:** every promise is awaited, returned, or deliberately discarded with `void`, and a discarded promise handles its own rejection.
+- **Simplicity:** small functions and plain data. Add no abstraction, option or configurability until something needs it.
+- **Naming:** `lowerCamelCase` for values and functions, `UpperCamelCase` for types, `CONSTANT_CASE` for module-level constants. Acronyms are words (`GeoJson`). Names are descriptive, unabbreviated, and carry their unit when they have one (`heightMeters`, `timeMs`). Files are `lowerCamelCase.ts`.
+- **Strings:** template literals, never `+`. Every string a user can see goes through `t()`, with `{placeholders}` for values.
+- **Console:** no `console.log` in `src/`. `console.warn` and `console.error` only report a developer's mistake.
+- **Messages:** one for a user says what happened and what to do next. One for a developer states the actual condition with recognisable values: `` `${key} = ${value} is outside [${lower}, ${upper}]` ``.
+
+### three.js and the frame budget
+
+- Nothing allocates in the frame loop: vectors, matrices and arrays are made once and reused.
+- Many copies of a thing are one `InstancedMesh`, or one merged geometry per chunk of the map, never a mesh each.
+- What is created is disposed of when it is replaced: geometries, materials, textures, render targets.
+- Every art pixel covers a whole number of device pixels, and nothing filters the scaled-up image.
+
+### Bug fixes and review findings
+
+- State the root cause in one sentence before writing any code. If the finding's premise is wrong, say so and change nothing.
+- Fix at the owning layer (the seam, the shared helper, the boundary), never per call site, and fix other occurrences of the same pattern in the same change.
+- Never make the reported instance pass with special-case guards, hardcoded values, `any`-casts, swallowed errors, or weakened or disabled tests.
+- A fix that does not touch the file where the defect originates needs an explicit justification.
+
+## The pages in `docs/`
+
+They go deeper than this file. Read one when a change needs detail this file lacks, and keep it true in the same change.
+
+- `docs/brief.md`: the product brief, as the owner wrote it.
+- `docs/art-direction.md`: the reference art and sites, what Huggle takes from each and what it avoids, the palette, the scale of people and buildings.
+- `docs/roadmap.md`: the build plan, each step with the check that says it is done, and the questions still open.
+- `docs/data.md`: the data sources, their licences, which endpoints work, and the map format.

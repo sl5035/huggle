@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+dist/
+*.md
+# Map data written by the fetch scripts, kept as they write it.
+data/
+# What the browser tests write.
+screenshots/
+test-results/
+playwright-report/

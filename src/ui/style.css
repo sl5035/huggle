@@ -1,0 +1,58 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--sky);
+  /* The map takes every touch: pinch and drag move the camera, not the page. */
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font:
+    12px/1.3 ui-rounded,
+    system-ui,
+    sans-serif;
+  color: var(--shadowPurple);
+}
+
+#overlay > * {
+  pointer-events: auto;
+}
+
+.credit {
+  position: absolute;
+  left: max(8px, env(safe-area-inset-left));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--cream) 85%, transparent);
+  color: var(--shadowPurple);
+  text-decoration: none;
+}
+
+.frame-rate {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--cream) 85%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame-rate:empty {
+  display: none;
+}

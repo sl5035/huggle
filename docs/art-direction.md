@@ -1,0 +1,102 @@
+# Art direction
+
+Huggle should feel like Stardew Valley's coziness in 3D: warm, saturated, always gently moving, with a little story on every block. This page records what each reference shows, what Huggle takes from it, and what it avoids. The references themselves are in `reference/`, which git ignores: they are other people's work, and nothing in them may be copied, traced or shipped.
+
+## The references
+
+### An isometric pixel-art city (`reference/isometric-pixel-city.png`)
+
+An eBoy-style poster: true 2:1 isometric pixel art, drawn by hand. It sets the **liveliness**.
+
+- **Density.** About 150 people in a phone-sized frame, each about 10 pixels tall, every shirt a different colour. They stand in groups, skateboard, sunbathe, play music on a barge. Cars in candy colours, an ambulance, a van.
+- **Signs are the stars.** BOOKS, SOCKS, BELTS, WINERY, APARTMART, CRAB. Each is oversized and readable, and tells you what a building is without a label.
+- **Roofs are lived in.** A terrace with a fountain and people on it, potted trees, vents. Huggle's camera sees roofs too, so ours must be as busy.
+- **No two neighbours match.** Every building has its own colour, material and shopfront.
+- **Flat colour, hard edges.** A one-pixel dark outline, and two tones per surface: lit and shaded.
+- **The waterfront is a stage.** Boardwalk, pier, floating platforms, umbrellas, swimmers, boats.
+
+### A voxel NYC street (`reference/voxel-nyc-street.png`)
+
+A watermarked stock render. It sets the **colour mood and the street furniture** for street zoom.
+
+- **Ground.** Lilac sidewalks, grey-violet roads with white dashes and yellow centre lines, and a red brick raised crossing edged in white dashes.
+- **Walls.** Brick in several reds (deep red, salmon, buff), a cream cast-iron front with arched windows, white window frames, cornices.
+- **The NYC rhythm.** Fire escapes zig-zag down every brick walk-up. Flower boxes with red and pink flowers, window AC units. Water towers with cone caps, chimneys and stair bulkheads on the roofs.
+- **Ground floors are their own world.** Shop glass, a sign board above each (MARKET, BAKERY, SODA), striped awnings in green and white or pink and white, a lilac sweet shop, sandwich boards.
+- **Street furniture.** Bollards, a sidewalk clock, blue street signs, trash cans, benches, planters with small trees.
+- **Light.** Soft daylight and gentle ambient occlusion, no outlines. It is a full-resolution render; at Huggle's low resolution, outlines are what keep shapes readable.
+- **What we change.** Its fire escapes, bollards and cans are near black, and its road is a cool grey. Huggle uses deep purple and maroon for those, and a violet road.
+
+### Chibi voxel characters (`reference/chibi-voxel-characters.png`)
+
+Max Gogh's characters. They set the **proportions and the face language** for people and friends.
+
+- **Proportions.** The head is a near-cube, more than half the height. The body is about half the head's width, the legs short, the arms one-voxel stubs, the shoes dark.
+- **Face.** Two big eyes (white, pupils toward the middle), a one-voxel brow that carries the expression, a nose that sticks out, sometimes pink cheeks or lips.
+- **Hair is identity.** A chunky cap with its own silhouette: bun, pigtails with a bow, bob, mohawk, side part, a two-tone checked afro, bald with tufts.
+- **Big accessories.** Glasses in bold colours, a cap, a top hat, headphones, an eyepatch, a bow, a moustache, a beard.
+- **Outfits** are one or two blocks of colour, a stripe or a tie at most.
+
+### isopolis, San Francisco (https://sf.isopolis.city, screenshots in `reference/`)
+
+Looked at on 2026-12-08. Its own about box says the city was "imagined by Qwen Image Edit 2511, fine-tuned on 3D Google Map renders", inspired by isometric.nyc. The map is a pyramid of pre-rendered image tiles over eight zoom levels. A few sprites move over it (a plane towing a banner, a hot-air balloon), and the side panels hold guided tours, places and a radio.
+
+Ideas Huggle can borrow (nothing copied):
+
+- **A floating label on a pin, with a dashed line down to the exact spot.** It names a place above the buildings and still shows where it is: right for friends and for favourite places.
+- **Life in the sky costs little.** A plane towing a banner, a balloon, a flock of pigeons.
+- **Pixel interface chrome.** Chunky bordered panels, a pixel font, playful words, a jump-somewhere button, the zoom shown as a level.
+- **Sound.** Ambient sound per neighbourhood. This is not in the brief; it is noted as an idea only.
+
+What Huggle avoids:
+
+- **Its source.** Google 3D renders put through an image model: ruled out by the no-Google rule and by the original-art rule.
+- **Still streets.** No people or cars at any zoom, mostly roofs, khaki photo-like colours: the coldness the brief warns about.
+- **Uneven pixels.** A model painted it, so its pixels vary in size. Huggle's pixels sit on one grid.
+- **Heavy chrome.** Dark navy panels cover half the map, and the tone is techy rather than cozy.
+
+## Rules Huggle draws from them
+
+1. Colour mood and props from the voxel street; density and signs from the pixel city; faces and proportions from the characters; floating labels from isopolis.
+2. Every building differs from its neighbours. Colour, material, trim and roofline are chosen per building from a seeded random source, so the choice is stable from run to run.
+3. Ground floors are shopfronts with oversized, readable signs and awnings. Upper floors have white-framed windows, flower boxes and AC units, and brick walk-ups have fire escapes.
+4. Roofs are lived in: water towers, gardens, laundry, AC units, pigeons, and people at golden hour.
+5. Light falls in three or four flat steps. The darkest step mixes toward shadow purple.
+6. Outlines are one art pixel wide, darkened from the surface's own colour toward shadow purple, never black.
+7. Something moves in every view, at every zoom.
+8. Every view has a pop of pink or green.
+
+## Palette
+
+The starting palette from the brief, in `src/art/palette.ts`. Everything on screen comes from it or is derived from it.
+
+| Name | Hex | For |
+|---|---|---|
+| sidewalkLilac | `#c8b6e2` | Sidewalks, plazas |
+| road | `#8e8299` | Roads |
+| brickRed | `#c4553f` | Brick walls |
+| warmBrick | `#d9785b` | Lighter brick, brownstones |
+| cream | `#f3e3c3` | Cast-iron and stone fronts, trim, the sun's colour |
+| awningGreen | `#5faf6b` | Awnings, shopfronts |
+| accentPink | `#f29bb5` | The pop of pink: awnings, flowers, hearts |
+| parkGreen | `#7cc46a` | Grass, trees |
+| water | `#5bb8d9` | Rivers, fountains |
+| sky | `#9ed8f0` | Sky, and the light from above |
+| shadowPurple | `#5b4a7a` | Shadows and outlines lean toward it |
+| windowGlow | `#ffd27a` | Lit windows and lamps at night |
+
+Still to be derived when facades are built: a deep brick and a buff brick, a slate blue for awnings, and the purple and maroon tones that replace black on fire escapes and bollards.
+
+## Scale
+
+In an orthographic view at 30° pitch, a vertical edge appears at 0.87 times its length. At the stand-in's 0.25 m per art pixel, a person 1.7 m tall would be about 6 art pixels tall, too small for a face. The pixel city's people are about 10 pixels, and Huggle's friends need room for eyes and hair.
+
+The starting point to tune against screenshots:
+
+- People and friends about 12 to 16 art pixels tall at street zoom.
+- Street zoom near 0.15 m per art pixel, with characters drawn about 1.5 times real height and buildings squashed to about three quarters of theirs. A five-storey walk-up is then about 75 art pixels tall and a person about 15.
+- A phone's narrow screen may need two CSS pixels per art pixel instead of three, and a slightly wider street zoom.
+
+## Camera
+
+Orthographic, 45° yaw, 30° pitch: lower than true isometric (35.3°), so the view shows more shopfronts and less roof. It turns in 90° steps.
