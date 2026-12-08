@@ -71,6 +71,8 @@ export interface CameraRig {
   limitTo(bounds: GroundBounds): void
   /** Snaps the camera to the art-pixel grid for this frame and returns the leftover fraction, in an object reused every frame. */
   update(timeMs: number): SubPixelShift
+  /** The rectangle of ground the screen shows as of the last update, written into an object the caller reuses. */
+  groundInView(artSize: ArtSize, into: GroundBounds): GroundBounds
 }
 
 function easeInOut(progress: number): number {
@@ -148,6 +150,18 @@ export function createCameraRig(start: { focus: GroundPoint; metersPerArtPixel: 
       shift.x = across - snappedAcross
       shift.y = along - snappedAlong
       return shift
+    },
+    groundInView(artSize, into) {
+      const { right, forwardOnGround } = frameBasis
+      const halfAcross = (artSize.width / 2) * metersPerArtPixel
+      const halfForward = ((artSize.height / 2) * metersPerArtPixel) / Math.sin(THREE.MathUtils.degToRad(PITCH_DEGREES))
+      const reachX = Math.abs(right.x) * halfAcross + Math.abs(forwardOnGround.x) * halfForward
+      const reachZ = Math.abs(right.z) * halfAcross + Math.abs(forwardOnGround.z) * halfForward
+      into.minX = focus.x - reachX
+      into.maxX = focus.x + reachX
+      into.minZ = focus.z - reachZ
+      into.maxZ = focus.z + reachZ
+      return into
     }
   }
 }

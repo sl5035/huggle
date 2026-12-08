@@ -1,3 +1,4 @@
+import { planCity } from "./decor/city"
 import { parseMapArea } from "./map/schema"
 import { buildMapMesh } from "./meshing/mapMesh"
 import type { MapRequest, MapResponse } from "./meshing/messages"
@@ -12,9 +13,11 @@ const scope = self as unknown as WorkerScope
 
 async function answer(request: MapRequest): Promise<void> {
   try {
-    const mesh = buildMapMesh(parseMapArea(await fetchJson(request.url)), request.signWords)
+    const area = parseMapArea(await fetchJson(request.url))
+    const plan = planCity(area)
+    const mesh = buildMapMesh(area, plan, request.signWords)
     const buffers = mesh.chunks.flatMap(({ positions, normals, colors }) => [positions.buffer, normals.buffer, colors.buffer])
-    scope.postMessage({ kind: "mesh", mesh }, buffers)
+    scope.postMessage({ kind: "mesh", mesh, town: plan.town }, buffers)
   } catch (error) {
     scope.postMessage({ kind: "failed", message: error instanceof Error ? error.message : String(error) })
   }

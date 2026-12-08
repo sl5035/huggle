@@ -1,6 +1,7 @@
 import type { ModelName } from "../art/models"
 import type { ToneName } from "../art/tones"
 import type { GroundPoint } from "../geo/projection"
+import type { StreetNetwork } from "./network"
 import type { SignKind } from "./shopfronts"
 
 /** One straight wall on the ground, with unit vectors along it (left to right, seen from outside) and out of the solid it bounds. */
@@ -64,6 +65,39 @@ export interface PaintPiece {
   tone: ToneName
 }
 
+/** A door people come and go by: the spot on the ground just outside it, and the way it faces. */
+export interface Doorway {
+  point: GroundPoint
+  outward: GroundPoint
+  shop: boolean
+}
+
+/** The top step of a stoop, where a cat might sit in the sun. */
+export interface Stoop {
+  point: GroundPoint
+  height: number
+  outward: GroundPoint
+}
+
+/** A flag on a pole out of a wall: the pole's foot at the wall, the way it points, its height, and the flag's colour. */
+export interface FlagPole {
+  base: GroundPoint
+  outward: GroundPoint
+  height: number
+  tone: ToneName
+}
+
+/** What the life of the streets needs from the plan: where to walk and drive, and where people, pets and steam gather. */
+export interface TownPlan {
+  network: StreetNetwork
+  doors: Doorway[]
+  stoops: Stoop[]
+  flags: FlagPole[]
+  benches: PropPlacement[]
+  vents: PropPlacement[]
+  laundry: PropPlacement[]
+}
+
 /** Everything the decoration rules put on the map, as plain data for the meshing to draw. */
 export interface CityPlan {
   walls: WallPiece[]
@@ -72,4 +106,6 @@ export interface CityPlan {
   props: PropPlacement[]
   signs: SignPlan[]
   paint: PaintPiece[]
+  /** Not drawn by the meshing: handed to the life of the streets. */
+  town: TownPlan
 }

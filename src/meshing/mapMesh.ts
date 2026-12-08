@@ -1,7 +1,7 @@
 import { MODELS } from "../art/models"
 import { PALETTE } from "../art/palette"
 import { TONES, type ToneName } from "../art/tones"
-import { planCity } from "../decor/city"
+import type { CityPlan } from "../decor/plan"
 import type { SignKind } from "../decor/shopfronts"
 import { isPath, roadWidth } from "../decor/street"
 import { createProjection, type GroundPoint, WASHINGTON_SQUARE_ARCH } from "../geo/projection"
@@ -45,8 +45,8 @@ const COLORS = {
   water: linearColor(PALETTE.water)
 }
 
-/** Every feature of an area, decorated, as flat-shaded triangles on a plate of ground slightly larger than the area. */
-export function buildMapMesh(area: MapArea, signWords: SignWords): MapMesh {
+/** Every feature of an area, decorated by its plan, as flat-shaded triangles on a plate of ground slightly larger than the area. */
+export function buildMapMesh(area: MapArea, plan: CityPlan, signWords: SignWords): MapMesh {
   const projection = createProjection(WASHINGTON_SQUARE_ARCH)
   const toGround = ([lon, lat]: readonly [number, number]): GroundPoint => projection.toGround({ lon, lat })
   const [west, south, east, north] = area.area.bbox
@@ -86,7 +86,6 @@ export function buildMapMesh(area: MapArea, signWords: SignWords): MapMesh {
     }
   }
 
-  const plan = planCity(area)
   for (const wall of plan.walls) addWall(builder, wall.frame, wall.bottom, wall.top, colorOf(wall.tone))
   for (const roof of plan.roofs) addFlatPolygon(builder, roof.rings, roof.height, colorOf(roof.tone))
   for (const block of plan.blocks) addBlock(builder, block, colorOf(block.tone))

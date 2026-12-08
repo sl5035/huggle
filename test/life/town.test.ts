@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest"
+import type { Figure } from "../../src/life/figure"
+import { growRegion, inRegion, type Region } from "../../src/life/region"
+import { createTown, MARGIN_METERS, type Town } from "../../src/life/town"
+import { gridStreets, madeUpTown, regionAround } from "./madeUpTown"
+
+const TOWN = madeUpTown(gridStreets(600, 100), {
+  stoops: Array.from({ length: 40 }, (_, index) => ({ point: { x: -590 + index * 30, z: 9 }, height: 1.8, outward: { x: 0, z: -1 } }))
+})
+// The ground a 1280 × 800 window shows at street zoom: 427 × 267 art pixels at 0.15 m, looking down the grid at 16°.
+const STREET_VIEW = regionAround(0, 0, 42, 47)
+
+function run(town: Town, view: Region, seconds: number, hour = 17.5): void {
+  for (let step = 0; step < seconds * 60; step++) town.update(1 / 60, view, hour)
+}
+
+function everyoneIn(town: Town, region: Region): boolean {
+  const walkers = town.walkers.list.slice(0, town.walkers.count)
+  const cars = town.traffic.list.slice(0, town.traffic.count)
+  return [...walkers, ...cars].every(({ x, z }) => inRegion(region, x, z))
+}
+
+describe("createTown", () => {
+  it("simulates only the view and a margin round it, wherever the view goes", () => {
+    const town = createTown(TOWN, 1)
+    run(town, STREET_VIEW, 30)
+    expect(town.stats.walkers).toBeGreaterThan(30)
+    expect(town.stats.cars).toBeGreaterThan(5)
+    expect(town.stats.outside).toBe(0)
+    expect(everyoneIn(town, growRegion(STREET_VIEW, MARGIN_METERS, regionAround(0, 0, 0, 0)))).toBe(true)
+
+    const elsewhere = regionAround(400, -300, 42, 47)
+    run(town, elsewhere, 1)
+    expect(town.stats.outside).toBe(0)
+    expect(everyoneIn(town, growRegion(elsewhere, MARGIN_METERS, regionAround(0, 0, 0, 0)))).toBe(true)
+    expect(town.stats.walkers).toBeGreaterThan(30)
+  })
+
+  it("simulates more of the town as the view widens, up to a full crowd and no further", () => {
+    const counts = [1, 3, 10].map((times) => {
+      const town = createTown(TOWN, 1)
+      run(town, regionAround(0, 0, 42 * times, 47 * times), 5)
+      return { walkers: town.stats.walkers, cars: town.stats.cars }
+    })
+    expect(counts[0]?.walkers).toBeLessThan(counts[1]?.walkers ?? 0)
+    expect(counts[0]?.cars).toBeLessThan(counts[1]?.cars ?? 0)
+    expect(counts[2]?.walkers).toBeLessThanOrEqual(900)
+    expect(counts[2]?.cars).toBeLessThanOrEqual(300)
+  })
+
+  it("draws the same town from the same seed, frame for frame", () => {
+    const figuresOf = (town: Town): Figure[] => town.figures.slice(0, town.figureCount).map((figure) => ({ ...figure }))
+    const first = createTown(TOWN, 7)
+    const second = createTown(TOWN, 7)
+    run(first, STREET_VIEW, 20)
+    run(second, STREET_VIEW, 20)
+    expect(figuresOf(first).length).toBeGreaterThan(50)
+    expect(figuresOf(second)).toEqual(figuresOf(first))
+    const other = createTown(TOWN, 8)
+    run(other, STREET_VIEW, 20)
+    expect(figuresOf(other)).not.toEqual(figuresOf(first))
+  })
+
+  it("is busier in the evening rush than before dawn", () => {
+    const at = (hour: number): Town => {
+      const town = createTown(TOWN, 1)
+      run(town, STREET_VIEW, 1, hour)
+      return town
+    }
+    expect(at(4).stats.walkers * 3).toBeLessThan(at(17.5).stats.walkers)
+    expect(at(4).stats.cars * 2).toBeLessThan(at(17.5).stats.cars)
+  })
+
+  it("holds everything still when no time passes", () => {
+    const town = createTown(TOWN, 1)
+    town.update(0, STREET_VIEW, 13)
+    const before = town.figures.slice(0, town.figureCount).map((figure) => ({ ...figure }))
+    for (let frame = 0; frame < 30; frame++) town.update(0, STREET_VIEW, 13)
+    expect(town.figures.slice(0, town.figureCount).map((figure) => ({ ...figure }))).toEqual(before)
+  })
+})

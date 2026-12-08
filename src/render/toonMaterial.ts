@@ -4,6 +4,7 @@ import { PALETTE } from "../art/palette"
 /**
  * Flat colour in four steps of light, the darker steps mixed toward shadow purple. It also writes each pixel's
  * normal to a second image, for the outline pass. metersPerArtPixel is shared with the renderer that sets it.
+ * On an instanced mesh, each copy is placed by its matrix and tinted by its colour.
  */
 export function createToonMaterial(sunDirection: THREE.Vector3, metersPerArtPixel: THREE.IUniform<number>): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -21,9 +22,20 @@ export function createToonMaterial(sunDirection: THREE.Vector3, metersPerArtPixe
       out vec3 surfaceColor;
       out vec3 surfaceNormal;
       void main() {
-        surfaceColor = color;
-        surfaceNormal = normal;
-        vec3 turned = mat3(modelViewMatrix) * position;
+        #ifdef USE_INSTANCING
+          vec3 placed = (instanceMatrix * vec4(position, 1.0)).xyz;
+          // Each copy is a box turned and stretched along its own axes, so its face normals only need turning.
+          surfaceNormal = mat3(instanceMatrix) * normal;
+        #else
+          vec3 placed = position;
+          surfaceNormal = normal;
+        #endif
+        #ifdef USE_INSTANCING_COLOR
+          surfaceColor = color * instanceColor;
+        #else
+          surfaceColor = color;
+        #endif
+        vec3 turned = mat3(modelViewMatrix) * placed;
         vec3 moved = modelViewMatrix[3].xyz;
         vec2 art = floor(turned.xy / metersPerArtPixel * 16.0 + 0.5) / 16.0 + round(moved.xy / metersPerArtPixel);
         gl_Position = projectionMatrix * vec4(art * metersPerArtPixel, turned.z + moved.z, 1.0);

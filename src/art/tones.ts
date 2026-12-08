@@ -57,7 +57,28 @@ export const TONES = {
   letterDeep: { base: "shadowPurple" },
   letterGlow: { base: "windowGlow" },
   paintWhite: { base: "cream" },
-  paintYellow: { base: "windowGlow" }
+  paintYellow: { base: "windowGlow" },
+  flagViolet: { base: "shadowPurple", toward: "accentPink", amount: 0.3 },
+  flagRed: { base: "brickRed" },
+  skinLight: { base: "warmBrick", toward: "cream", amount: 0.75 },
+  skinPeach: { base: "warmBrick", toward: "cream", amount: 0.5 },
+  skinTan: { base: "warmBrick", toward: "cream", amount: 0.22 },
+  skinBrown: { base: "warmBrick", toward: "shadowPurple", amount: 0.3 },
+  skinDeep: { base: "brickRed", toward: "shadowPurple", amount: 0.55 },
+  hairDark: { base: "shadowPurple", toward: "brickRed", amount: 0.2 },
+  hairBrown: { base: "warmBrick", toward: "shadowPurple", amount: 0.55 },
+  hairBlonde: { base: "windowGlow", toward: "warmBrick", amount: 0.3 },
+  hairRed: { base: "brickRed", toward: "warmBrick", amount: 0.3 },
+  hairSilver: { base: "sky", toward: "accentPink", amount: 0.45 },
+  shirtSky: { base: "sky" },
+  taxiYellow: { base: "windowGlow", toward: "warmBrick", amount: 0.25 },
+  busBlue: { base: "water", toward: "shadowPurple", amount: 0.2 },
+  pigeonBody: { base: "road", toward: "cream", amount: 0.45 },
+  pigeonNeck: { base: "awningGreen", toward: "shadowPurple", amount: 0.4 },
+  steam: { base: "cream", toward: "sky", amount: 0.2 },
+  lightRed: { base: "brickRed", toward: "accentPink", amount: 0.25 },
+  lightAmber: { base: "windowGlow", toward: "warmBrick", amount: 0.2 },
+  lightGreen: { base: "parkGreen", toward: "cream", amount: 0.25 }
 } as const satisfies Readonly<Record<string, Tone>>
 
 export type ToneName = keyof typeof TONES

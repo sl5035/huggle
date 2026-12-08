@@ -3,7 +3,7 @@ import type { ToneName } from "../art/tones"
 import type { GroundPoint } from "../geo/projection"
 import type { Random } from "../platform/random"
 import { distanceToRings, extentOf, onWall, pointInRings } from "./ground"
-import type { PropPlacement, WallBlock, WallFrame } from "./plan"
+import type { Doorway, PropPlacement, Stoop, WallBlock, WallFrame } from "./plan"
 
 // Tall buildings are squashed more than short ones: charm over accuracy, and towers stop hiding the streets.
 const SQUASH_METERS = 22
@@ -11,6 +11,8 @@ const METERS_PER_FLOOR = 3.3
 const PARAPET_METERS = 0.5
 /** Upper storeys are never drawn shorter than this; a squashed tower shows fewer, taller storeys instead. */
 const MIN_STOREY_METERS = 1.7
+const STOOP_STEPS = 4
+const STOOP_STEP_METERS = 0.45
 
 /** How tall a building is drawn: close to true when low, much shorter when tall. */
 export function squashedHeight(heightMeters: number): number {
@@ -129,6 +131,8 @@ export interface WallUse {
 export interface FacadeParts {
   blocks: WallBlock[]
   props: PropPlacement[]
+  doors: Doorway[]
+  stoops: Stoop[]
 }
 
 function prop(model: ModelName, point: GroundPoint, y: number, front: GroundPoint, scale = 1): PropPlacement {
@@ -195,18 +199,23 @@ function addFireEscape(blocks: WallBlock[], frame: WallFrame, centre: number, sp
 
 /** A stoop up to a raised front door: stone steps, with a low wall either side. */
 function addStoop(blocks: WallBlock[], frame: WallFrame, centre: number, doorBottom: number, tone: ToneName): void {
-  const steps = 4
-  for (let step = 0; step < steps; step++) {
+  for (let step = 0; step < STOOP_STEPS; step++) {
     blocks.push({
       frame,
       along: [centre - 0.75, centre + 0.75],
-      height: [0, doorBottom * ((steps - step) / steps)],
-      out: [step * 0.45, (step + 1) * 0.45],
+      height: [0, doorBottom * ((STOOP_STEPS - step) / STOOP_STEPS)],
+      out: [step * STOOP_STEP_METERS, (step + 1) * STOOP_STEP_METERS],
       tone
     })
   }
   for (const side of [centre - 0.9, centre + 0.75]) {
-    blocks.push({ frame, along: [side, side + 0.15], height: [0, doorBottom + 0.5], out: [0, steps * 0.45], tone: "iron" })
+    blocks.push({
+      frame,
+      along: [side, side + 0.15],
+      height: [0, doorBottom + 0.5],
+      out: [0, STOOP_STEPS * STOOP_STEP_METERS],
+      tone: "iron"
+    })
   }
 }
 
@@ -216,7 +225,9 @@ export function facadeParts(use: WallUse, look: FacadeLook, storeys: Storeys, dr
   const rules = STYLE_RULES[look.style]
   const blocks: WallBlock[] = []
   const props: PropPlacement[] = []
-  if (frame.length < 1.6) return { blocks, props }
+  const doors: Doorway[] = []
+  const stoops: Stoop[] = []
+  if (frame.length < 1.6) return { blocks, props, doors, stoops }
   const bays = Math.max(1, Math.floor(frame.length / rules.bayMeters))
   const bayWidth = frame.length / bays
   const windowWidth = Math.min(bayWidth * rules.windowShare, 1.6)
@@ -250,7 +261,11 @@ export function facadeParts(use: WallUse, look: FacadeLook, storeys: Storeys, dr
       const doorTop = Math.min(doorBottom + 2.7, storeys.groundTop - 0.25)
       blocks.push({ frame, along: [centre - 0.7, centre + 0.7], height: [doorBottom, doorTop + 0.15], out: [0.02, 0.02], tone: look.trim })
       blocks.push({ frame, along: [centre - 0.55, centre + 0.55], height: [doorBottom, doorTop], out: [0.04, 0.04], tone: "door" })
-      if (stoop) addStoop(blocks, frame, centre, doorBottom, look.wall === "wallBrownstone" ? "wallBrownstone" : "wallStone")
+      if (stoop) {
+        addStoop(blocks, frame, centre, doorBottom, look.wall === "wallBrownstone" ? "wallBrownstone" : "wallStone")
+        stoops.push({ point: onWall(frame, centre, 0.25), height: doorBottom, outward: frame.outward })
+      }
+      doors.push({ point: onWall(frame, centre, stoop ? STOOP_STEPS * STOOP_STEP_METERS + 0.5 : 0.6), outward: frame.outward, shop: false })
     } else if (storeys.groundTop > 2.4) {
       addWindow(blocks, frame, centre, windowWidth, 1.0, storeys.groundTop - 0.6, look)
     }
@@ -271,7 +286,7 @@ export function facadeParts(use: WallUse, look: FacadeLook, storeys: Storeys, dr
   if (isFront && look.style === "walkUp" && storeys.upperCount >= 3 && frame.length >= 6 && random.next() < 0.65) {
     addFireEscape(blocks, frame, frame.length / 2, Math.min(frame.length - 1, 2 * bayWidth), storeys)
   }
-  return { blocks, props }
+  return { blocks, props, doors, stoops }
 }
 
 /** A point on a roof at least margin metres from its edges, or undefined if a few tries find none. */
@@ -312,6 +327,8 @@ export function roofProps(
   }
   if (floors >= 4 && roofArea >= 40 && random.next() < 0.6) wanted.push({ model: "bulkhead", margin: 1.8 })
   if (roofArea >= 45 && random.next() < 0.12) wanted.push({ model: "roofGarden", margin: 2.4 })
+  if ((style === "walkUp" || style === "brownstone") && roofArea >= 50 && random.next() < 0.2)
+    wanted.push({ model: "laundryLine", margin: 2.2 })
   if (style === "brownstone") {
     wanted.push({ model: "chimney", margin: 0.6 })
     if (random.next() < 0.5) wanted.push({ model: "chimney", margin: 0.6 })

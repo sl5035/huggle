@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { planCity } from "../../src/decor/city"
-import { roadMarkings, type StreetLine } from "../../src/decor/markings"
+import { roadMarkings } from "../../src/decor/markings"
+import type { StreetLine } from "../../src/decor/network"
 import type { PaintPiece } from "../../src/decor/plan"
 import type { GroundPoint } from "../../src/geo/projection"
 import { madeUpArea, road } from "./madeUpArea"
@@ -8,7 +9,7 @@ import { madeUpArea, road } from "./madeUpArea"
 const RESIDENTIAL = 5
 const SECONDARY = 7.5
 
-const street = (halfWidth: number, ...line: GroundPoint[]): StreetLine => ({ line, halfWidth })
+const street = (halfWidth: number, ...line: GroundPoint[]): StreetLine => ({ line, halfWidth, oneway: "both", busRoute: false })
 const crosswalks = (paint: readonly PaintPiece[]): PaintPiece[] => paint.filter(({ tone }) => tone === "paintWhite")
 const centreLines = (paint: readonly PaintPiece[]): PaintPiece[] => paint.filter(({ tone }) => tone === "paintYellow")
 const middleOf = ({ corners }: PaintPiece): GroundPoint => ({
