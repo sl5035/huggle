@@ -64,4 +64,16 @@ describe("createLifeLayer", () => {
     expect(body.r).toBeGreaterThan(body.b * 2)
     expect(wheel.equals(body)).toBe(false)
   })
+
+  it("lights the headlights and tail lights of cars and buses after dark, and nothing else of them", () => {
+    const layer = createLifeLayer(new THREE.MeshBasicMaterial())
+    const buffer = createFigureBuffer(2)
+    const car = addFigure(buffer, "car", 0, 0, 0, 0)
+    if (car !== undefined) car.tint = "awningGreen"
+    addFigure(buffer, "bus", 10, 0, 0, 0)
+    layer.draw(buffer.figures, buffer.count)
+    const glows = Array.from(layer.mesh.geometry.getAttribute("instanceGlow").array).slice(0, layer.mesh.count)
+    expect(glows.filter((glow) => glow === 1)).toHaveLength(8)
+    expect(glows.filter((glow) => glow !== 1).every((glow) => glow === 0)).toBe(true)
+  })
 })

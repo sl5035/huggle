@@ -78,7 +78,23 @@ export const TONES = {
   steam: { base: "cream", toward: "sky", amount: 0.2 },
   lightRed: { base: "brickRed", toward: "accentPink", amount: 0.25 },
   lightAmber: { base: "windowGlow", toward: "warmBrick", amount: 0.2 },
-  lightGreen: { base: "parkGreen", toward: "cream", amount: 0.25 }
+  lightGreen: { base: "parkGreen", toward: "cream", amount: 0.25 },
+  lightGolden: { base: "windowGlow", toward: "accentPink", amount: 0.4 },
+  skyGolden: { base: "accentPink", toward: "windowGlow", amount: 0.5 },
+  skyNight: { base: "shadowPurple", toward: "water", amount: 0.15 }
 } as const satisfies Readonly<Record<string, Tone>>
 
 export type ToneName = keyof typeof TONES
+
+/**
+ * Tones that light up all night, and how: a lamp shines in its own colour, a window glows warm. The windows above the
+ * shops are not here: they light up a share at a time.
+ */
+export const NIGHT_LIGHTS: Readonly<Partial<Record<ToneName, "lamp" | "window">>> = {
+  lampGlow: "lamp",
+  letterGlow: "lamp",
+  lightRed: "lamp",
+  lightAmber: "lamp",
+  lightGreen: "lamp",
+  glassShop: "window"
+}

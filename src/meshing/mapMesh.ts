@@ -1,12 +1,13 @@
 import { MODELS } from "../art/models"
 import { PALETTE } from "../art/palette"
-import { TONES, type ToneName } from "../art/tones"
+import { NIGHT_LIGHTS, TONES, type ToneName } from "../art/tones"
 import type { CityPlan } from "../decor/plan"
 import type { SignKind } from "../decor/shopfronts"
 import { isPath, roadWidth } from "../decor/street"
 import { createProjection, type GroundPoint, WASHINGTON_SQUARE_ARCH } from "../geo/projection"
 import type { MapArea } from "../map/schema"
-import { type LinearColor, linearColor } from "./color"
+import { createRandom } from "../platform/random"
+import { LAMP_GLOW, linearColor, type SurfaceColor, windowGlow } from "./color"
 import { addBlock, addFlatPolygon, addModel, addRibbon, addSign, addSlab, addWall } from "./shapes"
 import { createChunkedBuilder, type MeshArrays } from "./triangles"
 
@@ -29,6 +30,8 @@ export interface MapMesh {
 export type SignWords = Readonly<Record<SignKind, string>>
 
 const CHUNK_METERS = 100
+/** Which windows are lit is the same on every run. */
+const WINDOWS_SEED = 7
 const PLATE_MARGIN_METERS = 30
 const PLATE_DEPTH_METERS = 8
 
@@ -53,15 +56,27 @@ export function buildMapMesh(area: MapArea, plan: CityPlan, signWords: SignWords
   const southWest = toGround([west, south])
   const northEast = toGround([east, north])
   const bounds: GroundBounds = { minX: southWest.x, maxX: northEast.x, minZ: northEast.z, maxZ: southWest.z }
-  const toneColors = new Map<ToneName, LinearColor>()
-  const colorOf = (name: ToneName): LinearColor => {
+  const toneColors = new Map<ToneName, SurfaceColor>()
+  const colorOf = (name: ToneName): SurfaceColor => {
     let color = toneColors.get(name)
     if (color === undefined) {
       const tone: { base: keyof typeof PALETTE; toward?: keyof typeof PALETTE; amount?: number } = TONES[name]
-      color = linearColor(PALETTE[tone.base], tone.toward === undefined ? undefined : PALETTE[tone.toward], tone.amount ?? 0)
+      const [red, green, blue] = linearColor(
+        PALETTE[tone.base],
+        tone.toward === undefined ? undefined : PALETTE[tone.toward],
+        tone.amount ?? 0
+      )
+      const light = NIGHT_LIGHTS[name]
+      color = light === undefined ? [red, green, blue] : [red, green, blue, light === "lamp" ? LAMP_GLOW : windowGlow(0)]
       toneColors.set(name, color)
     }
     return color
+  }
+  // Each window lights up at its own share of lit windows, so a street lights up a window at a time as evening falls.
+  const windows = createRandom(WINDOWS_SEED)
+  const blockColor = (tone: ToneName): SurfaceColor => {
+    const color = colorOf(tone)
+    return tone === "glass" ? [color[0], color[1], color[2], windowGlow(1 - windows.next())] : color
   }
 
   const builder = createChunkedBuilder(CHUNK_METERS)
@@ -88,7 +103,7 @@ export function buildMapMesh(area: MapArea, plan: CityPlan, signWords: SignWords
 
   for (const wall of plan.walls) addWall(builder, wall.frame, wall.bottom, wall.top, colorOf(wall.tone))
   for (const roof of plan.roofs) addFlatPolygon(builder, roof.rings, roof.height, colorOf(roof.tone))
-  for (const block of plan.blocks) addBlock(builder, block, colorOf(block.tone))
+  for (const block of plan.blocks) addBlock(builder, block, blockColor(block.tone))
   for (const prop of plan.props) addModel(builder, prop, MODELS[prop.model], colorOf)
   for (const sign of plan.signs) addSign(builder, sign, signWords[sign.kind], colorOf(sign.tone))
   for (const { corners, tone } of plan.paint) addFlatPolygon(builder, [[...corners, corners[0]]], LAYER_HEIGHT_METERS.paint, colorOf(tone))

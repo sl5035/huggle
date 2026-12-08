@@ -14,7 +14,7 @@ This page may name steps by number; code comments, commits and pull requests nev
 | 3. Life layer | Done 2026-12-08 |
 | 4. Zoom levels | Next |
 | 5. Friends and the huggle | |
-| 6. Time of day and weather | |
+| 6. Time of day and weather | Time of day built, ahead of steps 4 and 5 at the owner's request; weather next |
 | 7. Couples and trust (proposed) | Waiting on the owner |
 
 ## 0. Foundations (done)
@@ -132,6 +132,18 @@ Checks: screenshots; a timed test that taps each friend in the tray from far awa
 - Rain and snow from real New York weather, with a manual override.
 
 Checks: a grid of screenshots, three zoom levels by four times of day by clear, rain and snow; the frame rate with weather on.
+
+Built so far, the time of day:
+
+- The light comes from where the sun stands over Washington Square at the moment, worked out from the date and time, so sunrise and sunset move through the year. It is drawn at least 38° up, so the ground stays lit by day; at 1 pm in June it comes from almost where the fixed sun did.
+- As the sun drops below 14°, the faces it lights turn gold, as far as their red outweighs their blue: gold on blue metal or glass turned it grey. From sunset to 8° below the horizon, everything leans toward shadow purple, 80% of the way in linear light at full dark, and the sky turns from blue through a sunset pink to a night purple.
+- After dark, lamps, lit letters, signal lamps, headlights and tail lights shine in their own colour, shop windows glow, and the windows above light up one at a time to a share that follows the hour: three quarters in the evening, under a fifth at 3 am.
+- Silhouettes lean 85% toward shadow purple instead of 70%: green, purple's opposite, was outlined in near-grey, and gilded leaves tipped it over.
+- `?hour=` and `?date=` fix the moment for the light as for the streets.
+
+Checked on an Apple M5 Pro in Chrome: the sun rises, sets and stands at midday where New York's almanac puts it, in June and December, to within half a degree. On MacDougal Street, golden hour is warmer than noon, 10:30 pm is under three quarters as light and leans purple, with lit windows and lamps on over 3% of the picture, and 4:30 am has fewer than half as many; no view has a grey pixel, and in each the darkest 2% lean purple. At 1 pm in June the views change by 3% to 10% of their pixels, outlines mostly, and 20% at the farthest zoom, where trees are mostly outline. Panning for 10 s ran at 59.9 fps at street zoom and at the farthest, against 59.6 and 59.8 before.
+
+Open: pools of lamplight on the ground would warm the park at night, which reads flatter than the streets.
 
 ## 7. Couples and trust (proposed)
 

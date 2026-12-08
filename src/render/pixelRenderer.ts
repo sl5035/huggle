@@ -45,6 +45,8 @@ const QUAD_VERTEX = "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }"
 const OUTLINE_STEP_METERS = 1
 /** A convex edge is lit this many times brighter in its own hue; mixed toward one colour, a blue window turned grey. */
 const HIGHLIGHT_LIFT = 1.5
+/** How far a silhouette leans toward shadow purple: less, and green, its opposite, outlined in grey. */
+const OUTLINE_SHARE = 0.85
 
 function fullScreen(material: THREE.ShaderMaterial): THREE.Scene {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
@@ -119,7 +121,7 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
             if (step > -0.5 && dot(normal, neighbourNormal) < 0.9 && dot(viewNormal, offset) < -0.01 &&
                 dot(normal - neighbourNormal, vec3(1.0)) > 0.1) crease = true;
           }
-          if (silhouette) color = mix(color, outlineColor, 0.7);
+          if (silhouette) color = mix(color, outlineColor, ${OUTLINE_SHARE.toFixed(2)});
           else if (crease) color = min(color * ${HIGHLIGHT_LIFT.toFixed(2)}, vec3(1.0));
           gl_FragColor = vec4(color, 1.0);
         }

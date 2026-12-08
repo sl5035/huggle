@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest"
 import { squashedHeight } from "../../src/decor/buildings"
 import { planCity } from "../../src/decor/city"
 import { SIGN_KINDS } from "../../src/decor/shopfronts"
+import { NIGHT_LIGHTS, TONES, type ToneName } from "../../src/art/tones"
+import { PALETTE } from "../../src/art/palette"
+import { linearColor } from "../../src/meshing/color"
 import { buildMapMesh, type SignWords } from "../../src/meshing/mapMesh"
 import { building, madeUpArea, place, rectangle, road } from "../decor/madeUpArea"
 
@@ -31,11 +34,12 @@ describe("buildMapMesh", () => {
 
   it("sorts every triangle into the 100 m cell of the ground its first corner lies in, one chunk a cell", () => {
     const cells = new Set<string>()
-    for (const { positions, normals, colors } of mesh.chunks) {
+    for (const { positions, normals, colors, glows } of mesh.chunks) {
       expect(positions.length % 9).toBe(0)
       expect(positions.length).toBeGreaterThan(0)
       expect(normals.length).toBe(positions.length)
       expect(colors.length).toBe(positions.length)
+      expect(glows.length * 3).toBe(positions.length)
       const chunkCells = new Set<string>()
       for (let index = 0; index < positions.length; index += 9) {
         chunkCells.add(`${Math.floor((positions[index] ?? 0) / CHUNK_METERS)},${Math.floor((positions[index + 2] ?? 0) / CHUNK_METERS)}`)
@@ -46,6 +50,56 @@ describe("buildMapMesh", () => {
       cells.add(cell ?? "")
     }
     expect(cells.size).toBeGreaterThanOrEqual(4)
+  })
+
+  it("lights every window at its own share of lit windows after dark, the shop's glass all night, and nothing else", () => {
+    const keyOf = (red: number, green: number, blue: number): string => [red, green, blue].map((channel) => Math.fround(channel)).join(",")
+    const toneKey = (name: ToneName): string => {
+      const tone: { base: keyof typeof PALETTE; toward?: keyof typeof PALETTE; amount?: number } = TONES[name]
+      const [red, green, blue] = linearColor(
+        PALETTE[tone.base],
+        tone.toward === undefined ? undefined : PALETTE[tone.toward],
+        tone.amount ?? 0
+      )
+      return keyOf(red, green, blue)
+    }
+    const glowsByTone = new Map<string, number[]>()
+    for (const { colors, glows } of mesh.chunks) {
+      for (let vertex = 0; vertex < glows.length; vertex++) {
+        const key = keyOf(colors[vertex * 3] ?? 0, colors[vertex * 3 + 1] ?? 0, colors[vertex * 3 + 2] ?? 0)
+        const list = glowsByTone.get(key) ?? []
+        list.push(glows[vertex] ?? 0)
+        glowsByTone.set(key, list)
+      }
+    }
+    const windows = glowsByTone.get(toneKey("glass")) ?? []
+    expect(windows.length).toBeGreaterThan(100)
+    expect(windows.every((glow) => glow > 0 && glow < 255)).toBe(true)
+    expect(new Set(windows).size).toBeGreaterThan(10)
+    const shopGlass = glowsByTone.get(toneKey("glassShop")) ?? []
+    expect(shopGlass.length).toBeGreaterThan(0)
+    expect(shopGlass.every((glow) => glow === 1)).toBe(true)
+    const lights = new Set([toneKey("glass"), ...(Object.keys(NIGHT_LIGHTS) as ToneName[]).map(toneKey)])
+    const dark = [...glowsByTone].filter(([key]) => !lights.has(key)).flatMap(([, glows]) => glows)
+    expect(dark.length).toBeGreaterThan(1000)
+    expect(dark.every((glow) => glow === 0)).toBe(true)
+  })
+
+  it("lights a lamp's head in its own colour all night, and not its post", () => {
+    const plan = planCity(AREA)
+    const lampOnly = { ...plan, walls: [], roofs: [], blocks: [], signs: [], paint: [] }
+    lampOnly.props = [{ model: "lamp", x: 0, y: 0, z: 30, front: { x: 0, z: -1 }, scale: 1 }]
+    const glowsByHeight: number[] = []
+    for (const { positions, glows } of buildMapMesh(AREA, lampOnly, SIGN_WORDS).chunks) {
+      for (let vertex = 0; vertex < glows.length; vertex++) {
+        if ((glows[vertex] ?? 0) > 0) glowsByHeight.push(positions[vertex * 3 + 1] ?? 0, glows[vertex] ?? 0)
+      }
+    }
+    const heights = glowsByHeight.filter((_, index) => index % 2 === 0)
+    expect(heights.length).toBeGreaterThan(0)
+    // The lamp's head runs from 3.4 m to 4 m up its post.
+    expect(heights.every((height) => height >= 3.39 && height <= 4.01)).toBe(true)
+    expect(glowsByHeight.filter((_, index) => index % 2 === 1).every((glow) => glow === 255)).toBe(true)
   })
 
   it("draws the building's roof at its drawn height", () => {

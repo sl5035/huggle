@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test"
 import { PALETTE } from "../src/art/palette"
 import { t } from "../src/ui/strings"
-import { isNeutral, meanOfDarkest, nextFrames, type ScreenshotSummary, summarize } from "./screenshots"
+import { dragBy, isNeutral, meanOfDarkest, nextFrames, type ScreenshotSummary, summarize } from "./screenshots"
 
 /** The darkest 2% of a view: outlines, and the shaded sides of trees and buildings. */
 const DARKEST_SHARE = 0.02
@@ -65,18 +65,6 @@ async function settle(page: Page): Promise<void> {
 test("street zoom, at the arch", async ({ page }) => {
   await capture(page, "street", async () => undefined)
 })
-
-/** Drags the view in pieces no longer than the window, as a person would. */
-async function dragBy(page: Page, rightCss: number, downCss: number): Promise<void> {
-  const pieces = Math.ceil(Math.max(Math.abs(rightCss), Math.abs(downCss)) / 600)
-  for (let piece = 0; piece < pieces; piece++) {
-    await page.mouse.move(640 - rightCss / pieces / 2, 400 - downCss / pieces / 2)
-    await page.mouse.down()
-    await page.mouse.move(640 + rightCss / pieces / 2, 400 + downCss / pieces / 2, { steps: 4 })
-    await page.mouse.up()
-  }
-  await nextFrames(page)
-}
 
 test("street zoom, on a shopping street", async ({ page }) => {
   // MacDougal Street between West 3rd and Bleecker, 300 m west and 150 m south of the Arch, the area's busiest run of

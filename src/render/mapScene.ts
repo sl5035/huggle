@@ -1,11 +1,15 @@
 import * as THREE from "three"
 import { PALETTE } from "../art/palette"
+import type { Daylight } from "../life/daylight"
 import type { MapMesh } from "../meshing/mapMesh"
 import { createLifeLayer, type LifeLayer } from "./lifeLayer"
-import { createToonMaterial } from "./toonMaterial"
+import { createToonMaterial, toneColor } from "./toonMaterial"
 
-/** From the south-south-west and high: south faces catch the light, east faces fall in shade. */
-const SUN_DIRECTION = new THREE.Vector3(-0.25, 1, 0.55)
+const DAY_SKY = new THREE.Color(PALETTE.sky)
+const GOLDEN_SKY = toneColor("skyGolden")
+const NIGHT_SKY = toneColor("skyNight")
+/** How far the sky turns toward its sunset colour as the sun touches the horizon. */
+const SKY_GOLDEN_SHARE = 0.6
 
 /** The sky alone, until the map has been built. */
 export function createEmptyScene(): THREE.Scene {
@@ -14,11 +18,19 @@ export function createEmptyScene(): THREE.Scene {
   return scene
 }
 
-/** Three floats a vertex that the page lets go of once they are on the GPU: the decorated map runs to hundreds of megabytes. */
-function uploadedThenDropped(array: Float32Array): THREE.BufferAttribute {
-  const attribute = new THREE.BufferAttribute(array, 3)
+/** Colours the sky behind the map for the daylight: blue by day, warm as the sun sets, deep purple after dark. */
+export function lightSky(scene: THREE.Scene, daylight: Daylight): void {
+  if (!(scene.background instanceof THREE.Color)) return
+  scene.background
+    .copy(DAY_SKY)
+    .lerp(GOLDEN_SKY, daylight.golden * SKY_GOLDEN_SHARE)
+    .lerp(NIGHT_SKY, daylight.night)
+}
+
+/** Numbers a vertex that the page lets go of once they are on the GPU: the decorated map runs to hundreds of megabytes. */
+function uploadedThenDropped(attribute: THREE.BufferAttribute): THREE.BufferAttribute {
   attribute.onUpload(() => {
-    attribute.array = new Float32Array(0)
+    attribute.array = attribute.array instanceof Uint8Array ? new Uint8Array(0) : new Float32Array(0)
   })
   return attribute
 }
@@ -26,6 +38,8 @@ function uploadedThenDropped(array: Float32Array): THREE.BufferAttribute {
 export interface MapScene {
   scene: THREE.Scene
   life: LifeLayer
+  /** Lights the map and its life as the daylight says. */
+  light(daylight: Daylight): void
 }
 
 /**
@@ -34,17 +48,26 @@ export interface MapScene {
  */
 export function createMapScene(mesh: MapMesh, metersPerArtPixel: THREE.IUniform<number>): MapScene {
   const scene = createEmptyScene()
-  const material = createToonMaterial(SUN_DIRECTION, metersPerArtPixel)
+  const toon = createToonMaterial(metersPerArtPixel)
   for (const chunk of mesh.chunks) {
     const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute("position", uploadedThenDropped(chunk.positions))
-    geometry.setAttribute("normal", uploadedThenDropped(chunk.normals))
-    geometry.setAttribute("color", uploadedThenDropped(chunk.colors))
+    geometry.setAttribute("position", uploadedThenDropped(new THREE.BufferAttribute(chunk.positions, 3)))
+    geometry.setAttribute("normal", uploadedThenDropped(new THREE.BufferAttribute(chunk.normals, 3)))
+    geometry.setAttribute("color", uploadedThenDropped(new THREE.BufferAttribute(chunk.colors, 3)))
+    // A byte a vertex, which the shader reads as 0 to 1.
+    geometry.setAttribute("glow", uploadedThenDropped(new THREE.BufferAttribute(chunk.glows, 1, true)))
     // Culling needs the bounds, so they are measured while the positions are still here.
     geometry.computeBoundingSphere()
-    scene.add(new THREE.Mesh(geometry, material))
+    scene.add(new THREE.Mesh(geometry, toon.material))
   }
-  const life = createLifeLayer(material)
+  const life = createLifeLayer(toon.material)
   scene.add(life.mesh)
-  return { scene, life }
+  return {
+    scene,
+    life,
+    light(daylight) {
+      toon.light(daylight)
+      lightSky(scene, daylight)
+    }
+  }
 }
