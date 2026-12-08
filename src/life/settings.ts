@@ -1,25 +1,49 @@
 import { z } from "zod"
+import type { CalendarDate } from "./newYorkTime"
 
-/** How the life of the streets runs: still holds time where it starts, hour fixes the hour of the day, and empty leaves it out. */
+/** How the life of the streets runs: still holds time where it starts, hour and date fix the moment, and empty leaves it out. */
 export interface LifeSettings {
   still: boolean
   hour: number | undefined
+  date: CalendarDate | undefined
   empty: boolean
 }
 
 // An empty value would otherwise coerce to midnight.
 const HOUR = z.string().trim().min(1).transform(Number).pipe(z.number().min(0).lt(24))
+const DATE = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .transform((text) => {
+    const [year, month, day] = text.split("-").map(Number) as [number, number, number]
+    return { year, month, day }
+  })
+  // A day past the end of its month would roll over into the next.
+  .refine(({ year, month, day }) => {
+    const calendar = new Date(Date.UTC(year, month - 1, day))
+    return calendar.getUTCMonth() === month - 1 && calendar.getUTCDate() === day
+  })
 
 /**
- * The settings in a page's query string: `?still` for a frame that never moves, `?hour=17.5` for a fixed time of day, and
- * `?empty` for the map alone, which tests read for colours that only the map has.
+ * The settings in a page's query string: `?still` for a frame that never moves, `?hour=17.5` and `?date=2026-06-10` for
+ * a fixed moment in New York, and `?empty` for the map alone, which tests read for colours that only the map has.
  */
 export function parseLifeSettings(search: string): LifeSettings {
   const query = new URLSearchParams(search)
   const hour = query.get("hour")
-  const parsed = hour === null ? undefined : HOUR.safeParse(hour)
-  if (parsed !== undefined && !parsed.success) {
+  const parsedHour = hour === null ? undefined : HOUR.safeParse(hour)
+  if (parsedHour !== undefined && !parsedHour.success) {
     console.warn(`hour = ${hour} is outside [0, 24): the hour in New York is used instead`)
   }
-  return { still: query.has("still"), hour: parsed?.success === true ? parsed.data : undefined, empty: query.has("empty") }
+  const date = query.get("date")
+  const parsedDate = date === null ? undefined : DATE.safeParse(date)
+  if (parsedDate !== undefined && !parsedDate.success) {
+    console.warn(`date = ${date} is not a day written as YYYY-MM-DD: the day in New York is used instead`)
+  }
+  return {
+    still: query.has("still"),
+    hour: parsedHour?.success === true ? parsedHour.data : undefined,
+    date: parsedDate?.success === true ? parsedDate.data : undefined,
+    empty: query.has("empty")
+  }
 }

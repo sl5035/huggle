@@ -6,8 +6,8 @@ import { isNeutral, meanOfDarkest, nextFrames, type ScreenshotSummary, summarize
 /** The darkest 2% of a view: outlines, and the shaded sides of trees and buildings. */
 const DARKEST_SHARE = 0.02
 
-/** The page with the town held still at one in the afternoon, so each view is the same on every run. */
-const LIVELY = "/?still&hour=13"
+/** The page with the town held still at one on a Wednesday afternoon, so each view is the same on every run. */
+const LIVELY = "/?still&date=2026-06-10&hour=13"
 /** The page with the map alone: people wear dark browns and reds that are colours, not shadows. */
 const EMPTY = "/?empty"
 

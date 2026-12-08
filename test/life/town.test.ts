@@ -10,8 +10,8 @@ const TOWN = madeUpTown(gridStreets(600, 100), {
 // The ground a 1280 × 800 window shows at street zoom: 427 × 267 art pixels at 0.15 m, looking down the grid at 16°.
 const STREET_VIEW = regionAround(0, 0, 42, 47)
 
-function run(town: Town, view: Region, seconds: number, hour = 17.5): void {
-  for (let step = 0; step < seconds * 60; step++) town.update(1 / 60, view, hour)
+function run(town: Town, view: Region, seconds: number, busyness = 1): void {
+  for (let step = 0; step < seconds * 60; step++) town.update(1 / 60, view, busyness)
 }
 
 function everyoneIn(town: Town, region: Region): boolean {
@@ -61,21 +61,21 @@ describe("createTown", () => {
     expect(figuresOf(other)).not.toEqual(figuresOf(first))
   })
 
-  it("is busier in the evening rush than before dawn", () => {
-    const at = (hour: number): Town => {
+  it("is as busy as it is told to be, from the quiet before dawn to the rush", () => {
+    const at = (busyness: number): Town => {
       const town = createTown(TOWN, 1)
-      run(town, STREET_VIEW, 1, hour)
+      run(town, STREET_VIEW, 1, busyness)
       return town
     }
-    expect(at(4).stats.walkers * 3).toBeLessThan(at(17.5).stats.walkers)
-    expect(at(4).stats.cars * 2).toBeLessThan(at(17.5).stats.cars)
+    expect(at(0.15).stats.walkers * 3).toBeLessThan(at(1).stats.walkers)
+    expect(at(0.15).stats.cars * 2).toBeLessThan(at(1).stats.cars)
   })
 
   it("holds everything still when no time passes", () => {
     const town = createTown(TOWN, 1)
-    town.update(0, STREET_VIEW, 13)
+    town.update(0, STREET_VIEW, 0.85)
     const before = town.figures.slice(0, town.figureCount).map((figure) => ({ ...figure }))
-    for (let frame = 0; frame < 30; frame++) town.update(0, STREET_VIEW, 13)
+    for (let frame = 0; frame < 30; frame++) town.update(0, STREET_VIEW, 0.85)
     expect(town.figures.slice(0, town.figureCount).map((figure) => ({ ...figure }))).toEqual(before)
   })
 })
