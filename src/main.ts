@@ -2,7 +2,7 @@ import mapUrl from "../data/washington-square.geojson?url"
 import { SIGN_KINDS } from "./decor/shopfronts"
 import { busyness } from "./life/busyness"
 import { createDaylight, daylightAt } from "./life/daylight"
-import { fixedMoment, newYorkTime } from "./life/newYorkTime"
+import { fixedMoment, newYorkEpochMs, newYorkTime } from "./life/newYorkTime"
 import { createRegion } from "./life/region"
 import { parseLifeSettings } from "./life/settings"
 import { createTown, type Town } from "./life/town"
@@ -49,12 +49,19 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
   let life: { town: Town; layer: LifeLayer } | undefined
   const view = createRegion()
   let lastFrameMs: number | undefined
-  const fixedMs = fixedMoment(settings.date, settings.hour, wallClock.epochMs())
-  const momentMs = (): number => fixedMs ?? wallClock.epochMs()
-  let cityTime = newYorkTime(momentMs())
+  // The moment the map is held at, from the address or the time slider; none while it follows New York's clock.
+  let heldMs = fixedMoment(settings.date, settings.hour, wallClock.epochMs())
+  const momentMs = (): number => heldMs ?? wallClock.epochMs()
   let cityTimeMs = momentMs()
+  let cityTime = newYorkTime(cityTimeMs)
   let busy = busyness(cityTime.hour, cityTime.weekend)
   let hourReadMs = 0
+  const readHour = (timeMs: number): void => {
+    cityTimeMs = momentMs()
+    cityTime = newYorkTime(cityTimeMs)
+    busy = busyness(cityTime.hour, cityTime.weekend)
+    hourReadMs = timeMs
+  }
   const daylight = createDaylight()
   const lightSky = createSkyLight()
   const namedWeather = settings.weather === undefined ? undefined : NAMED_WEATHER[settings.weather]
@@ -76,7 +83,12 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
 
   const overlay = mountOverlay(overlayRoot, {
     showFrameRate: import.meta.env.DEV,
-    turn: (direction) => rig.turn(direction, clock.now())
+    turn: (direction) => rig.turn(direction, clock.now()),
+    pickHour: (hour) => {
+      // An hour picked is held on the day shown, and the light and the streets change to it at once.
+      heldMs = hour === undefined ? undefined : newYorkEpochMs(cityTime, hour)
+      readHour(clock.now())
+    }
   })
   const toArt = (css: number): number => css / pixels.cssPixelsPerArtPixel
   listenForViewInput(canvas, {
@@ -106,12 +118,7 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
   startFrameLoop(clock, (timeMs) => {
     const shift = rig.update(timeMs)
     const nowMs = momentMs()
-    if (fixedMs === undefined && timeMs - hourReadMs > HOUR_EVERY_MS) {
-      cityTime = newYorkTime(nowMs)
-      cityTimeMs = nowMs
-      busy = busyness(cityTime.hour, cityTime.weekend)
-      hourReadMs = timeMs
-    }
+    if (heldMs === undefined && timeMs - hourReadMs > HOUR_EVERY_MS) readHour(timeMs)
     if (namedWeather === undefined && (weatherAskedMs === undefined || timeMs - weatherAskedMs > WEATHER_EVERY_MS)) {
       weatherAskedMs = timeMs
       askForWeather()
@@ -119,7 +126,9 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
     approachWeather(weather, weatherRead, lastFrameMs === undefined ? 0 : (timeMs - lastFrameMs) / 1000)
     const stepSeconds = settings.still || lastFrameMs === undefined ? 0 : Math.min(LONGEST_STEP_SECONDS, (timeMs - lastFrameMs) / 1000)
     lifeSeconds += stepSeconds
-    daylightAt(nowMs, cityTime.hour + (nowMs - cityTimeMs) / MS_PER_HOUR, daylight)
+    const hour = cityTime.hour + (nowMs - cityTimeMs) / MS_PER_HOUR
+    daylightAt(nowMs, hour, daylight)
+    overlay.showHour(hour, heldMs !== undefined)
     if (map === undefined) lightSky(scene, daylight, weather)
     else map.light(daylight, weather)
     pixels.fall(weather, daylight.night, lifeSeconds)

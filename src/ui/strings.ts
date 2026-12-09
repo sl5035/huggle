@@ -6,6 +6,10 @@ export const STRINGS = {
   "map.failed": "The map didn't load. Reloading the page usually helps.",
   "view.turnLeft": "Turn the view left",
   "view.turnRight": "Turn the view right",
+  "time.slider": "Time of day in New York",
+  "time.am": "{hour}:{minute} am",
+  "time.pm": "{hour}:{minute} pm",
+  "time.backToNow": "Back to now",
   // Shop signs on the map: short, so they fit a shopfront in letters large enough to read.
   "sign.cafe": "CAFE",
   "sign.coffee": "COFFEE",
