@@ -16,7 +16,12 @@ async function answer(request: MapRequest): Promise<void> {
     const area = parseMapArea(await fetchJson(request.url))
     const plan = planCity(area)
     const mesh = buildMapMesh(area, plan, request.signWords)
-    const buffers = mesh.chunks.flatMap(({ positions, normals, colors }) => [positions.buffer, normals.buffer, colors.buffer])
+    const buffers = mesh.chunks.flatMap(({ positions, normals, colors, glows }) => [
+      positions.buffer,
+      normals.buffer,
+      colors.buffer,
+      glows.buffer
+    ])
     scope.postMessage({ kind: "mesh", mesh, town: plan.town }, buffers)
   } catch (error) {
     scope.postMessage({ kind: "failed", message: error instanceof Error ? error.message : String(error) })

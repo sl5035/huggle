@@ -5,7 +5,7 @@ import type { ToneName } from "../art/tones"
 import { wallFrames } from "../decor/ground"
 import type { PropPlacement, SignPlan, WallBlock, WallFrame } from "../decor/plan"
 import type { GroundPoint } from "../geo/projection"
-import type { LinearColor } from "./color"
+import type { SurfaceColor } from "./color"
 import type { TriangleBuilder, Vec3 } from "./triangles"
 
 const UP: Vec3 = [0, 1, 0]
@@ -15,7 +15,7 @@ const MIN_LETTER_PIXEL_METERS = 0.17
 const MAX_LETTER_PIXEL_METERS = 0.3
 
 /** A flat polygon with holes at height y, facing up. Rings are closed: the last point repeats the first. */
-export function addFlatPolygon(builder: TriangleBuilder, rings: readonly (readonly GroundPoint[])[], y: number, color: LinearColor): void {
+export function addFlatPolygon(builder: TriangleBuilder, rings: readonly (readonly GroundPoint[])[], y: number, color: SurfaceColor): void {
   const flat: number[] = []
   const holeStarts: number[] = []
   rings.forEach((ring, index) => {
@@ -29,13 +29,13 @@ export function addFlatPolygon(builder: TriangleBuilder, rings: readonly (readon
   }
 }
 
-function addQuad(builder: TriangleBuilder, a: Vec3, b: Vec3, c: Vec3, d: Vec3, normal: Vec3, color: LinearColor): void {
+function addQuad(builder: TriangleBuilder, a: Vec3, b: Vec3, c: Vec3, d: Vec3, normal: Vec3, color: SurfaceColor): void {
   builder.add(a, b, c, normal, color)
   builder.add(a, c, d, normal, color)
 }
 
 /** The part of a wall from bottom to top, facing out. */
-export function addWall(builder: TriangleBuilder, frame: WallFrame, bottom: number, top: number, color: LinearColor): void {
+export function addWall(builder: TriangleBuilder, frame: WallFrame, bottom: number, top: number, color: SurfaceColor): void {
   const normal: Vec3 = [frame.outward.x, 0, frame.outward.z]
   addQuad(
     builder,
@@ -64,7 +64,7 @@ function addBox(
   [u0, u1]: readonly [number, number],
   [v0, v1]: readonly [number, number],
   [w0, w1]: readonly [number, number],
-  color: LinearColor,
+  color: SurfaceColor,
   backAgainstWall = false
 ): void {
   const at = (a: number, v: number, c: number): Vec3 => [origin[0] + u[0] * a + w[0] * c, origin[1] + v, origin[2] + u[2] * a + w[2] * c]
@@ -85,12 +85,17 @@ function wallAxes(frame: WallFrame): Axes {
   return { origin: [frame.from.x, 0, frame.from.z], u: [frame.along.x, 0, frame.along.z], w: [frame.outward.x, 0, frame.outward.z] }
 }
 
-export function addBlock(builder: TriangleBuilder, block: WallBlock, color: LinearColor): void {
+export function addBlock(builder: TriangleBuilder, block: WallBlock, color: SurfaceColor): void {
   addBox(builder, wallAxes(block.frame), block.along, block.height, block.out, color, block.out[0] === 0)
 }
 
 /** A model at its placement: turned to face its front, scaled about its base. */
-export function addModel(builder: TriangleBuilder, placement: PropPlacement, model: Model, colorOf: (tone: ToneName) => LinearColor): void {
+export function addModel(
+  builder: TriangleBuilder,
+  placement: PropPlacement,
+  model: Model,
+  colorOf: (tone: ToneName) => SurfaceColor
+): void {
   const { front, scale } = placement
   // The model's right, seen from in front of it, is up crossed with its front.
   const axes: Axes = {
@@ -104,7 +109,7 @@ export function addModel(builder: TriangleBuilder, placement: PropPlacement, mod
 }
 
 /** A sign's word in pixel letters on its board, as large as fits; too small to read, and the board stays blank. */
-export function addSign(builder: TriangleBuilder, sign: SignPlan, word: string, color: LinearColor): void {
+export function addSign(builder: TriangleBuilder, sign: SignPlan, word: string, color: SurfaceColor): void {
   const letters = [...word.toUpperCase()]
   const width = sign.along[1] - sign.along[0]
   const height = sign.height[1] - sign.height[0]
@@ -134,7 +139,7 @@ export function addRibbon(
   line: readonly GroundPoint[],
   widthMeters: number,
   y: number,
-  color: LinearColor
+  color: SurfaceColor
 ): void {
   const half = widthMeters / 2
   for (let index = 0; index < line.length - 1; index++) {
@@ -175,8 +180,8 @@ export function addSlab(
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
   bottom: number,
   top: number,
-  topColor: LinearColor,
-  sideColor: LinearColor
+  topColor: SurfaceColor,
+  sideColor: SurfaceColor
 ): void {
   const { minX, maxX, minZ, maxZ } = bounds
   const ring: GroundPoint[] = [

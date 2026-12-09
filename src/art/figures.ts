@@ -170,8 +170,8 @@ function car(taxi: boolean): FigureModel {
     box(-0.9, 1.5, -1.3, 0.9, 1.66, 0.85, "tint"),
     box(-0.85, 0.72, 2.4, -0.55, 0.9, 2.46, "lampGlow"),
     box(0.55, 0.72, 2.4, 0.85, 0.9, 2.46, "lampGlow"),
-    box(-0.9, 0.72, -2.46, -0.6, 0.9, -2.4, "flowerRed"),
-    box(0.6, 0.72, -2.46, 0.9, 0.9, -2.4, "flowerRed"),
+    box(-0.9, 0.72, -2.46, -0.6, 0.9, -2.4, "lightRed"),
+    box(0.6, 0.72, -2.46, 0.9, 0.9, -2.4, "lightRed"),
     ...(taxi ? [box(-0.3, 1.66, -0.35, 0.3, 1.88, 0.05, "trim")] : [])
   ]
 }
@@ -185,7 +185,9 @@ const BUS: FigureModel = [
   box(-1.15, 1.3, 5.8, 1.15, 2.7, 5.84, "glass"),
   box(-1.2, 3.0, -5.5, 1.2, 3.18, 5.5, "metal"),
   box(-1.1, 0.6, 5.8, -0.8, 0.85, 5.86, "lampGlow"),
-  box(0.8, 0.6, 5.8, 1.1, 0.85, 5.86, "lampGlow")
+  box(0.8, 0.6, 5.8, 1.1, 0.85, 5.86, "lampGlow"),
+  box(-1.1, 0.6, -5.86, -0.8, 0.85, -5.8, "lightRed"),
+  box(0.8, 0.6, -5.86, 1.1, 0.85, -5.8, "lightRed")
 ]
 
 /** A hot-air balloon in pink and yellow, its basket hung below. */

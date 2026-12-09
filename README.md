@@ -12,9 +12,10 @@ What works today:
 - **The pixel look.** The city is drawn at low resolution in flat light steps that lean purple, outlined from depth and normals, and scaled up with hard edges: each art pixel is a crisp square three CSS pixels wide, two on a phone.
 - **Streets that feel lived in.** Every building takes a facade from its age and height, so no two neighbours match: brownstones with stoops, brick walk-ups with fire escapes, cast-iron fronts. Windows have flower boxes and AC units, and roofs carry water towers and gardens. Cafés, bakeries and florists from the map get big readable signs, striped awnings and tables on the sidewalk. The streets have zebra crosswalks and dashed yellow centre lines. Street trees stand where the city's records put them, with benches, lamps, hydrants, subway stairs, hot dog carts and the Washington Square Arch.
 - **Streets that are alive.** People walk the sidewalks and park paths, wait for the light, cross on the walk signal, step into shops and out again, sit on benches and walk their dogs. Cars, taxis and buses keep to their lanes, queue at red and take turns through junctions. Pigeons peck and take off, steam rises from vents, flags and laundry stir, cats sit on stoops, a balloon drifts over the arch and planes cross high above. How busy it is follows the hour and the day in New York, and only what the camera sees, plus a margin, is simulated.
+- **Light that follows the day.** The light comes from where the sun stands over Washington Square right now, so mornings and evenings turn gold and nights fall at the real sunset. After dark the streets lean purple, lamps and signs shine, and windows light up one by one through the evening and go dark again toward dawn. `?hour=` and `?date=` set the moment.
 - **A camera that never shimmers.** Drag to pan, pinch or scroll to zoom, and turn the view a quarter at a time with the buttons or Q and E. The camera moves in whole art pixels and slides the image by the fraction left over, so panning is smooth and still scenery stays the same pixel for pixel.
 
-Not built yet: the zoom levels, friends and huggles, time of day and weather. The plan is in [docs/roadmap.md](docs/roadmap.md).
+Not built yet: the zoom levels, friends and huggles, and weather. The plan is in [docs/roadmap.md](docs/roadmap.md).
 
 ## How it works
 

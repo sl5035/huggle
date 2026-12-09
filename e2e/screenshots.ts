@@ -90,6 +90,18 @@ export async function nextFrames(page: Page): Promise<void> {
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
 }
 
+/** Drags the view in pieces no longer than a 1280 × 800 window, as a person would. */
+export async function dragBy(page: Page, rightCss: number, downCss: number): Promise<void> {
+  const pieces = Math.ceil(Math.max(Math.abs(rightCss), Math.abs(downCss)) / 600)
+  for (let piece = 0; piece < pieces; piece++) {
+    await page.mouse.move(640 - rightCss / pieces / 2, 400 - downCss / pieces / 2)
+    await page.mouse.down()
+    await page.mouse.move(640 + rightCss / pieces / 2, 400 + downCss / pieces / 2, { steps: 4 })
+    await page.mouse.up()
+  }
+  await nextFrames(page)
+}
+
 /** The positions along a line of colours where the colour changes from the one before. */
 export function colorEdges(line: string[]): number[] {
   return line.flatMap((color, index) => (index > 0 && color !== line[index - 1] ? [index] : []))

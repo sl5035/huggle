@@ -61,8 +61,8 @@ What Huggle avoids:
 2. Every building differs from its neighbours. Colour, material, trim and roofline are chosen per building from a seeded random source, so the choice is stable from run to run.
 3. Ground floors are shopfronts with oversized, readable signs and awnings. Upper floors have white-framed windows, flower boxes and AC units, and brick walk-ups have fire escapes.
 4. Roofs are lived in: water towers, gardens, laundry, AC units, pigeons, and people at golden hour.
-5. Light falls in three or four flat steps. The darkest step mixes toward shadow purple.
-6. Outlines are one art pixel wide, darkened from the surface's own colour toward shadow purple, never black. Where a crease catches the light, it is lifted in the surface's own hue, never toward cream: a lift toward cream turns blue glass grey.
+5. Light falls in three or four flat steps. The darkest step mixes toward shadow purple. The light follows the real sun over New York: faces it lights turn gold toward sunset, but only warm ones, since gold on blue passes through grey; at night everything leans purple and the lamps, signs, headlights and windows shine in the window glow or their own colour.
+6. Outlines are one art pixel wide, darkened from the surface's own colour toward shadow purple, never black. Silhouettes go 85% of the way: green, purple's opposite, went near-grey at 70%. Where a crease catches the light, it is lifted in the surface's own hue, never toward cream: a lift toward cream turns blue glass grey.
 7. Something moves in every view, at every zoom.
 8. Every view has a pop of pink or green.
 
@@ -87,7 +87,7 @@ The brief's lilac sidewalks and violet road were changed to sand and a warm asph
 | shadowPurple | `#5b4a7a` | Shadows and outlines lean toward it |
 | windowGlow | `#ffd27a` | Lit windows and lamps at night |
 
-The tones in `src/art/tones.ts` are derived from it, each a palette colour mixed part of the way toward another as a painter would: a deep brick and a brownstone (brick toward shadow purple), a buff brick (warm brick toward cream), stone (cream toward the road), roofs (the road toward cream, or warm brick toward sand), window glass (sky toward shadow purple), a slate blue for awnings (water toward shadow purple), and the purple-maroon iron that replaces black on fire escapes, railings and doors. Sign letters are cream, deep purple or the window glow.
+The tones in `src/art/tones.ts` are derived from it, each a palette colour mixed part of the way toward another as a painter would: a deep brick and a brownstone (brick toward shadow purple), a buff brick (warm brick toward cream), stone (cream toward the road), roofs (the road toward cream, or warm brick toward sand), window glass (sky toward shadow purple), a slate blue for awnings (water toward shadow purple), and the purple-maroon iron that replaces black on fire escapes, railings and doors. Sign letters are cream, deep purple or the window glow. The sky turns toward a sunset pink (accent pink toward the window glow) at golden hour and a night purple (shadow purple toward water) after dark.
 
 Skin is warm brick mixed toward cream for lighter skin, and warm brick or brick red mixed toward shadow purple for deeper skin; dark hair is shadow purple warmed with brick, and silver hair leans lavender, since a near-white mixed toward sky turned grey. Shirts come in the awning, flower and sky colours, trousers the slate, wood and deep purple tones, so a crowd reads as many colours at once.
 

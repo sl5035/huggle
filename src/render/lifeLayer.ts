@@ -1,9 +1,9 @@
 import * as THREE from "three"
 import { FIGURES, readLook, type FigureKind, type FigureModel, type PersonLook, type Slot } from "../art/figures"
 import { PALETTE } from "../art/palette"
-import { TONES, type ToneName } from "../art/tones"
+import { NIGHT_LIGHTS, TONES, type ToneName } from "../art/tones"
 import type { Figure } from "../life/figure"
-import { type LinearColor, linearColor } from "../meshing/color"
+import { LAMP_GLOW, type LinearColor, linearColor, windowGlow } from "../meshing/color"
 
 /** Every box of every figure in a frame: a full crowd at the farthest zoom draws about two thirds of this. */
 const MOST_BOXES = 32_000
@@ -55,6 +55,10 @@ export function createLifeLayer(material: THREE.Material): LifeLayer {
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MOST_BOXES * 3), 3)
   mesh.instanceColor.setUsage(THREE.DynamicDrawUsage)
+  // How each copy lights up after dark, as the map's vertices say it, scaled from a byte to 0 to 1.
+  const glows = new THREE.InstancedBufferAttribute(new Float32Array(MOST_BOXES), 1)
+  glows.setUsage(THREE.DynamicDrawUsage)
+  geometry.setAttribute("instanceGlow", glows)
   // The figures move every frame and spread over the whole view; the GPU clips what lies outside it.
   mesh.frustumCulled = false
   mesh.count = 0
@@ -67,9 +71,14 @@ export function createLifeLayer(material: THREE.Material): LifeLayer {
     const tone: { base: keyof typeof PALETTE; toward?: keyof typeof PALETTE; amount?: number } = TONES[name]
     colors.set(name, linearColor(PALETTE[tone.base], tone.toward === undefined ? undefined : PALETTE[tone.toward], tone.amount ?? 0))
   }
+  const glowOf = new Map<ToneName, number>()
+  for (const [name, light] of Object.entries(NIGHT_LIGHTS) as [ToneName, "lamp" | "window"][]) {
+    glowOf.set(name, (light === "lamp" ? LAMP_GLOW : windowGlow(0)) / 255)
+  }
   const look: PersonLook = { style: 0, skin: "skinLight", hair: "hairDark", shirt: "trim", pants: "trimDark" }
   const matrices = mesh.instanceMatrix.array as Float32Array
   const tints = mesh.instanceColor.array as Float32Array
+  const boxGlows = glows.array as Float32Array
 
   const toneOf = (tone: ToneName | Slot, figure: Figure): ToneName => {
     switch (tone) {
@@ -167,10 +176,12 @@ export function createLifeLayer(material: THREE.Material): LifeLayer {
         const sin = Math.sin(figure.heading)
         for (const box of model) {
           writeBox(boxes, box, figure, cos, sin)
-          const color = colors.get(toneOf(box.tone, figure))
+          const tone = toneOf(box.tone, figure)
+          const color = colors.get(tone)
           tints[boxes * 3] = color?.[0] ?? 1
           tints[boxes * 3 + 1] = color?.[1] ?? 1
           tints[boxes * 3 + 2] = color?.[2] ?? 1
+          boxGlows[boxes] = glowOf.get(tone) ?? 0
           boxes++
         }
       }
@@ -181,6 +192,9 @@ export function createLifeLayer(material: THREE.Material): LifeLayer {
       mesh.instanceColor?.clearUpdateRanges()
       mesh.instanceColor?.addUpdateRange(0, boxes * 3)
       if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true
+      glows.clearUpdateRanges()
+      glows.addUpdateRange(0, boxes)
+      glows.needsUpdate = true
     },
     dispose() {
       geometry.dispose()

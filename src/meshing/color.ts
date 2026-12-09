@@ -1,6 +1,17 @@
 /** A colour in linear light, each channel 0 to 1: what the shaders light and mix. */
 export type LinearColor = readonly [number, number, number]
 
+/** A surface's colour, and if it has a fourth number, its glow: how it lights up after dark, as MeshArrays keeps it. */
+export type SurfaceColor = LinearColor | readonly [number, number, number, number]
+
+/** The glow of a lamp, which shines in its own colour all night. */
+export const LAMP_GLOW = 255
+
+/** The glow of a window that lights up once a share of windows, above 0 and up to 1, is lit. */
+export function windowGlow(share: number): number {
+  return 1 + Math.round(Math.min(1, Math.max(0, share)) * 253)
+}
+
 function channels(hex: string): [number, number, number] {
   const value = Number.parseInt(hex.slice(1), 16)
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((channel) => channel / 255) as [number, number, number]
