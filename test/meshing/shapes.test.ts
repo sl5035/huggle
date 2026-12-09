@@ -160,7 +160,7 @@ describe("addSign", () => {
   it("writes each run of lit pixels in a letter as one panel on the board, facing out", () => {
     const builder = createTriangleBuilder()
     // I is a bar across the top, a stem three pixels tall and a bar across the bottom: five runs.
-    addSign(builder, sign([1, 5], [3, 4.4]), "I", ROOF)
+    addSign(builder, sign([1, 5], [3, 4.4]), ["I"], ROOF)
     const panels = triangles(builder.finish())
     expect(panels).toHaveLength(10)
     for (const panel of panels) {
@@ -173,9 +173,27 @@ describe("addSign", () => {
     expect(Math.max(...heights) - Math.min(...heights)).toBeCloseTo(1.4, 5)
   })
 
+  it("writes two lines a pixel apart, each centred, at the size the wider allows", () => {
+    const builder = createTriangleBuilder()
+    // On a board 4 m by 2 m, II is seven pixels wide and two lines eleven tall: 2 / 11 m a pixel, under the 0.3 m most.
+    addSign(builder, sign([0, 4], [3, 5]), ["II", "I"], ROOF)
+    const points = corners(triangles(builder.finish()))
+    const pixel = 2 / 11
+    const ys = points.map(([, y]) => y)
+    expect(Math.max(...ys)).toBeCloseTo(5, 6)
+    expect(Math.min(...ys)).toBeCloseTo(3, 6)
+    // Nothing lit in the blank row between the lines.
+    expect(points.some(([, y]) => y > 5 - 6 * pixel + 1e-6 && y < 5 - 5 * pixel - 1e-6)).toBe(false)
+    const lower = points.filter(([, y]) => y < 5 - 6 * pixel + 1e-6).map(([x]) => x)
+    const upper = points.filter(([, y]) => y > 5 - 5 * pixel - 1e-6).map(([x]) => x)
+    expect((Math.min(...upper) + Math.max(...upper)) / 2).toBeCloseTo(2, 6)
+    expect((Math.min(...lower) + Math.max(...lower)) / 2).toBeCloseTo(2, 6)
+    expect(Math.max(...upper) - Math.min(...upper)).toBeCloseTo(7 * pixel, 6)
+  })
+
   it("leaves a board blank when its letters would be too small to read", () => {
     const builder = createTriangleBuilder()
-    addSign(builder, sign([0, 4], [3, 3.8]), "PHARMACY", ROOF)
+    addSign(builder, sign([0, 4], [3, 3.8]), ["PHARMACY"], ROOF)
     expect(builder.finish().positions).toHaveLength(0)
   })
 })

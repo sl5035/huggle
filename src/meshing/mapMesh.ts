@@ -105,7 +105,7 @@ export function buildMapMesh(area: MapArea, plan: CityPlan, signWords: SignWords
   for (const roof of plan.roofs) addFlatPolygon(builder, roof.rings, roof.height, colorOf(roof.tone))
   for (const block of plan.blocks) addBlock(builder, block, blockColor(block.tone))
   for (const prop of plan.props) addModel(builder, prop, MODELS[prop.model], colorOf)
-  for (const sign of plan.signs) addSign(builder, sign, signWords[sign.kind], colorOf(sign.tone))
+  for (const sign of plan.signs) addSign(builder, sign, sign.lines ?? [signWords[sign.kind]], colorOf(sign.tone))
   for (const { corners, tone } of plan.paint) addFlatPolygon(builder, [[...corners, corners[0]]], LAYER_HEIGHT_METERS.paint, colorOf(tone))
   return { chunks: builder.finish(), bounds }
 }

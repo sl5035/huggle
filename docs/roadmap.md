@@ -76,6 +76,16 @@ Changed from the plan:
 - Open: about 1.7 million triangles and 180 MB of vertex data is fine on the laptop, but not yet measured on a phone. A smaller vertex format, or windows left out when zoomed far, would cut it.
 - Open: on the densest streets, the near row of buildings hides the street at street zoom, and the near side's shopfronts face away from the camera.
 
+Then the shops' own names, as the owner asked on 2026-12-08:
+
+- A shop's sign carries its name from the map, in the same 3 × 5 font, which gained digits and `& ' . , - / ! :`. Accents are dropped, and Œ becomes OE. A name too long for one line breaks at a space into two, choosing the split that leaves the narrower board. STREET, AVENUE, COMPANY and AND are shortened only when the full name does not fit.
+- A letter's pixel is 0.17 m to 0.3 m. A shop whose name needs more room takes a wider front, up to 9 m, from the free wall on either side. A two-line name gets a taller board on a ground floor 5 m tall instead of 4.4 m, with the door at the same height. A name that still does not fit, that the font cannot draw, or that holds a word Huggle never shows keeps its kind's word.
+- Names are map data, not text in `strings.ts`, so the words the strings test bans are shared with the decoration rules, which drop such a name.
+
+On the real map: 218 of the 302 signs carry the shop's name, 112 of them on two lines, and 80 of the 106 within 300 m of the arch. The letters add 17,430 triangles to 1,712,547.
+
+Open: at street zoom a letter's pixel is under one art pixel across, because the walls stand about 45° to the view, so names on walls seen edge-on read only from one step of zoom in. A pixel of at least 0.21 m left 43 fewer shops their names, and those names still did not read. The shops near the park take their real colours and sign layouts from street photos next.
+
 ## 3. Life layer (done)
 
 - Road and sidewalk networks, with traffic lights.

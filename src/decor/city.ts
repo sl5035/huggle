@@ -19,7 +19,15 @@ import { roadMarkings } from "./markings"
 import type { Oneway, StreetLine } from "./network"
 import { streetNetwork } from "./network"
 import type { CityPlan, PropPlacement, TownPlan, WallFrame } from "./plan"
-import { SHOPFRONT_FLOOR_METERS, SHOPFRONT_WIDTH, type ShopfrontStyle, shopfrontFor, shopfrontParts } from "./shopfronts"
+import {
+  SHOPFRONT_FLOOR_METERS,
+  SHOPFRONT_WIDTH,
+  shopfrontFloorFor,
+  type ShopfrontStyle,
+  shopfrontFor,
+  shopfrontParts,
+  shopfrontWidthFor
+} from "./shopfronts"
 import { furnitureFor, isPath, nearestOnSegments, pointsAlong, type RoadSegment, roadWidth, toward, treeProp } from "./street"
 
 /** How far out from a wall the street must begin for the wall to count as a front. */
@@ -42,6 +50,8 @@ function onewayOf(tags: Readonly<Record<string, string>>): Oneway {
 
 /** How far fronts stand back from where the map puts them, so a narrow street shows past the roofs on its near side. */
 const PULL_BACK_METERS = 4
+/** Shopfronts keep this far from either end of their wall. */
+const WALL_END_METERS = 0.2
 
 interface Building {
   id: string
@@ -61,7 +71,7 @@ interface FrontWall {
   building: Building
   frame: WallFrame
   taken: [number, number][]
-  shops: { along: [number, number]; look: ShopfrontStyle }[]
+  shops: { along: [number, number]; look: ShopfrontStyle; name: string | undefined }[]
 }
 
 function pointKey(point: GroundPoint): string {
@@ -92,7 +102,7 @@ function sharedWalls(buildings: readonly Building[]): Map<string, Building[]> {
 
 /** The free stretch of a wall nearest centre that fits a shopfront, or undefined when the wall is full. */
 function freeStretch(wall: FrontWall, centre: number): [number, number] | undefined {
-  const edges = [0.2, ...wall.taken.flat().sort((a, b) => a - b), wall.frame.length - 0.2]
+  const edges = [WALL_END_METERS, ...wall.taken.flat().sort((a, b) => a - b), wall.frame.length - WALL_END_METERS]
   let best: [number, number] | undefined
   for (let index = 0; index < edges.length - 1; index += 2) {
     const from = edges[index] ?? 0
@@ -104,6 +114,23 @@ function freeStretch(wall: FrontWall, centre: number): [number, number] | undefi
     if (best === undefined || Math.abs(middle - centre) < Math.abs((best[0] + best[1]) / 2 - centre)) best = stretch
   }
   return best
+}
+
+/**
+ * Once every shop on a wall has its place, widens each toward the width its name wants, into free wall either side: half
+ * each way, and what one side lacks from the other. Widening first would crowd shops off their walls.
+ */
+function widenShops(wall: FrontWall): void {
+  const shops = wall.shops.toSorted((a, b) => a.along[0] - b.along[0])
+  for (const [index, shop] of shops.entries()) {
+    const extra = shopfrontWidthFor(shop.name) - (shop.along[1] - shop.along[0])
+    if (extra <= 0) continue
+    const roomBefore = shop.along[0] - (shops[index - 1]?.along[1] ?? WALL_END_METERS)
+    const roomAfter = (shops[index + 1]?.along[0] ?? wall.frame.length - WALL_END_METERS) - shop.along[1]
+    const before = Math.min(roomBefore, Math.max(extra / 2, extra - roomAfter))
+    shop.along[0] -= before
+    shop.along[1] += Math.min(roomAfter, extra - before)
+  }
 }
 
 /** Everything the decoration rules put on an area's map: facades, shopfronts, roofs, street furniture and trees. */
@@ -247,11 +274,14 @@ export function planCity(area: MapArea): CityPlan {
       best = { wall, distance, centre }
     }
     if (best === undefined) continue
+    const name = place.tags["name"]
     const stretch = freeStretch(best.wall, best.centre)
     if (stretch === undefined) continue
     best.wall.taken.push(stretch)
-    best.wall.shops.push({ along: stretch, look })
+    best.wall.shops.push({ along: stretch, look, name })
   }
+
+  for (const wall of [...frontsByBuilding.values()].flat()) widenShops(wall)
 
   for (const building of buildings) {
     const outer = building.rings[0] ?? []
@@ -265,7 +295,11 @@ export function planCity(area: MapArea): CityPlan {
     const fronts = frontsByBuilding.get(building) ?? []
     const hasShop = fronts.some((front) => front.shops.length > 0)
     const height = building.drawnHeight
-    const groundTop = hasShop ? Math.min(SHOPFRONT_FLOOR_METERS, height - 0.3) : Math.min(4.0, Math.max(3.0, height * 0.3))
+    const shopFloor = Math.max(
+      SHOPFRONT_FLOOR_METERS.oneLine,
+      ...fronts.flatMap((front) => front.shops.map((shop) => shopfrontFloorFor(shop.along, shop.name)))
+    )
+    const groundTop = hasShop ? Math.min(shopFloor, height - 0.3) : Math.min(4.0, Math.max(3.0, height * 0.3))
     const floors = floorsOf(building.heightMeters, building.tags["building:levels"])
     const storeys = storeysOf(height, floors, groundTop)
 
@@ -284,7 +318,7 @@ export function planCity(area: MapArea): CityPlan {
       town.doors.push(...parts.doors.filter(({ point }) => !insideBuilding(point)))
       town.stoops.push(...parts.stoops)
       for (const shop of front?.shops ?? []) {
-        const shopfront = shopfrontParts(frame, shop.along, storeys.groundTop, shop.look)
+        const shopfront = shopfrontParts(frame, shop.along, storeys.groundTop, shop.look, shop.name)
         plan.blocks.push(...shopfront.blocks)
         plan.signs.push(shopfront.sign)
         if (!insideBuilding(shopfront.door.point)) town.doors.push(shopfront.door)

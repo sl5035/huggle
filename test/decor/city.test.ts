@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { squashedHeight } from "../../src/decor/buildings"
 import { planCity } from "../../src/decor/city"
 import type { WallFrame } from "../../src/decor/plan"
+import { SHOPFRONT_WIDTH } from "../../src/decor/shopfronts"
 import { building, madeUpArea, place, rectangle, road, tree } from "./madeUpArea"
 
 // A street running east along z = 0, ten metres wide, and on its north side two buildings sharing a wall at x = 16:
@@ -13,7 +14,7 @@ const AREA = madeUpArea([
   ]),
   building("way/10", rectangle(0, -20, 16, -8), 20),
   building("way/11", rectangle(16, -20, 26, -8), 10),
-  place("node/20", { x: 4, z: -10 }, { amenity: "cafe", name: "Made-up Cafe" }),
+  place("node/20", { x: 4, z: -10 }, { amenity: "cafe", name: "Made-up Corner Cafe" }),
   place("node/21", { x: 12, z: -10 }, { shop: "bakery" }),
   place("node/22", { x: 22, z: -10 }, { amenity: "school" }),
   tree("tree/30", { x: -20, z: -6.5 }, 30),
@@ -76,6 +77,30 @@ describe("planCity", () => {
       .map(({ frame, along }) => along.map((distance) => frame.from.x + frame.along.x * distance).toSorted((a, b) => a - b))
       .toSorted((a, b) => (a[0] ?? 0) - (b[0] ?? 0))
     expect(spans[0]?.[1]).toBeLessThanOrEqual(spans[1]?.[0] ?? Number.NaN)
+  })
+
+  it("writes the cafe's own name in two lines, raising its ground floor so its door is no lower", () => {
+    const cafe = PLAN.signs.find(({ kind }) => kind === "cafe")
+    expect(cafe?.lines).toEqual(["MADE-UP", "CORNER CAFE"])
+    expect(PLAN.signs.find(({ kind }) => kind === "bakery")?.lines).toBeUndefined()
+    const doors = PLAN.blocks.filter(({ tone, frame }) => tone === "door" && frame === cafe?.frame)
+    expect(Math.min(...doors.map(({ height }) => height[1]))).toBeGreaterThanOrEqual(2.7 - 1e-9)
+  })
+
+  it("widens a shopfront for a name that needs it", () => {
+    const plan = planCity(
+      madeUpArea([
+        road("way/1", "residential", [
+          { x: -90, z: 0 },
+          { x: 90, z: 0 }
+        ]),
+        building("way/10", rectangle(0, -20, 30, -8), 20),
+        place("node/20", { x: 15, z: -10 }, { amenity: "restaurant", name: "Rockmeisha Izakaya" })
+      ])
+    )
+    const sign = plan.signs[0]
+    expect(sign?.lines).toEqual(["ROCKMEISHA", "IZAKAYA"])
+    expect((sign?.along[1] ?? 0) - (sign?.along[0] ?? 0)).toBeGreaterThan(SHOPFRONT_WIDTH.most - 0.3)
   })
 
   it("puts out the cafe's tables on the sidewalk, and nothing for a school", () => {
