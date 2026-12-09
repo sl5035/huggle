@@ -81,7 +81,7 @@ export const TONES = {
   lightGreen: { base: "parkGreen", toward: "cream", amount: 0.25 },
   lightGolden: { base: "windowGlow", toward: "accentPink", amount: 0.4 },
   skyGolden: { base: "accentPink", toward: "windowGlow", amount: 0.5 },
-  skyNight: { base: "shadowPurple", toward: "water", amount: 0.15 },
+  skyNight: { base: "shadowPurple", toward: "water", amount: 0.25 },
   skyCloudy: { base: "sky", toward: "shadowPurple", amount: 0.3 },
   fog: { base: "accentPink", toward: "sky", amount: 0.5 },
   rain: { base: "sky", toward: "cream", amount: 0.3 },
