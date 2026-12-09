@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest"
+import { LIGHT_LOOKS } from "../../src/art/lights"
+import { NEON_TONES } from "../../src/art/tones"
 import {
   facadeLook,
   facadeParts,
@@ -7,6 +9,7 @@ import {
   roofProps,
   squashedHeight,
   storeysOf,
+  wallLamp,
   type BuildingFacts,
   type FacadeLook
 } from "../../src/decor/buildings"
@@ -169,5 +172,169 @@ describe("roofProps", () => {
     expect(models("brownstone").has("waterTower")).toBe(false)
     expect(models("brownstone").has("chimney")).toBe(true)
     expect(models("walkUp").has("chimney")).toBe(false)
+  })
+})
+
+describe("facadeLook, on the roof", () => {
+  const roofsOf = (style: Parameters<typeof facadeLook>[0]): Set<string> =>
+    new Set(Array.from({ length: 200 }, (_, seed) => facadeLook(style, createRandom(seed + 1)).roof))
+
+  it("roofs New York in tar, warm gravel, clay, silver paint and moss, and never in tin or slate", () => {
+    for (const style of ["brownstone", "walkUp", "castIron", "modern"] as const) {
+      expect([...roofsOf(style)].sort()).toEqual(["roof", "roofClay", "roofMoss", "roofSilver", "roofWarm"])
+    }
+  })
+
+  it("roofs Japan's flat roofs in concrete, silver and moss, with no clay", () => {
+    for (const style of ["house", "mansion", "shophouse"] as const) {
+      expect([...roofsOf(style)].sort()).toEqual(["roof", "roofMoss", "roofSilver", "roofWarm"])
+    }
+  })
+})
+
+describe("wallLamp", () => {
+  it("is a small glowing box on the wall, and a door lamp's light 0.8 m out from it", () => {
+    const { block, light } = wallLamp(WALL, 6, 3)
+    expect(block).toEqual({ frame: WALL, along: [5.86, 6.14], height: [3, 3.25], out: [0, 0.24], tone: "lampGlow" })
+    expect(light).toEqual({ x: 6, y: 3, z: 0.8, look: LIGHT_LOOKS.doorLamp })
+  })
+})
+
+describe("facadeParts, after dark", () => {
+  const lampsOn = (parts: ReturnType<typeof facadeParts>): typeof parts.blocks => parts.blocks.filter(({ tone }) => tone === "lampGlow")
+
+  it("hangs a lamp over four front doors in five, 0.3 m above the door, and never on a back wall", () => {
+    const storeys = { groundTop: 4, upperHeight: 3, upperCount: 3 }
+    let lit = 0
+    for (let seed = 0; seed < 200; seed++) {
+      const front = facadeParts({ frame: WALL, isFront: true, taken: [] }, WALK_UP, storeys, 13.5, createRandom(seed))
+      const back = facadeParts({ frame: WALL, isFront: false, taken: [] }, WALK_UP, storeys, 13.5, createRandom(seed))
+      expect(lampsOn(back)).toHaveLength(0)
+      expect(back.lights).toHaveLength(0)
+      const lamps = lampsOn(front)
+      expect(front.lights).toHaveLength(lamps.length)
+      if (lamps.length === 0) continue
+      lit++
+      const door = front.blocks.find(({ tone }) => tone === "door")
+      const [lamp] = lamps
+      expect(lamps).toHaveLength(1)
+      expect(lamp?.height[0]).toBeCloseTo((door?.height[1] ?? 0) + 0.3, 9)
+      expect(((lamp?.along[0] ?? 0) + (lamp?.along[1] ?? 0)) / 2).toBeCloseTo(((door?.along[0] ?? 0) + (door?.along[1] ?? 0)) / 2, 9)
+      expect(front.lights[0]?.look).toBe(LIGHT_LOOKS.doorLamp)
+    }
+    expect(lit).toBeGreaterThan(140)
+    expect(lit).toBeLessThan(180)
+  })
+
+  it("sets the lamp on the lintel where a ground floor 3 m tall leaves no room above the door", () => {
+    const low = { groundTop: 3, upperHeight: 2.8, upperCount: 1 }
+    let lit = 0
+    for (let seed = 0; seed < 50; seed++) {
+      const front = facadeParts({ frame: WALL, isFront: true, taken: [] }, WALK_UP, low, 6.3, createRandom(seed))
+      for (const lamp of lampsOn(front)) {
+        lit++
+        expect(lamp.height[1]).toBeCloseTo(3, 9)
+        expect(lamp.height[0]).toBeGreaterThanOrEqual(front.blocks.find(({ tone }) => tone === "door")?.height[1] ?? Infinity)
+      }
+    }
+    expect(lit).toBeGreaterThan(30)
+  })
+
+  it("lights a shop building's sign in Japan, the board or its marks, and throws its colour on the wall", () => {
+    const shophouse: FacadeLook = { ...WALK_UP, style: "shophouse", wall: "wallCream" }
+    const storeys = { groundTop: 3.6, upperHeight: 3, upperCount: 2 }
+    const neons = new Set<string>()
+    for (let seed = 0; seed < 40; seed++) {
+      const parts = facadeParts({ frame: WALL, isFront: true, taken: [[0, 12]] }, shophouse, storeys, 10.1, createRandom(seed))
+      const lit = parts.blocks.filter((block) => block.lit !== undefined)
+      expect(lit.length).toBeGreaterThan(0)
+      const [neon] = new Set(lit.map((block) => block.lit))
+      expect(new Set(lit.map((block) => block.lit)).size).toBe(1)
+      expect(NEON_TONES).toContain(neon)
+      for (const block of lit) expect(block.height[0]).toBeGreaterThan(storeys.groundTop)
+      const thrown = parts.lights.filter(({ look }) => look.tone === neon)
+      expect(thrown).toHaveLength(1)
+      // Out from the wall beside the board, half way up it.
+      expect(thrown[0]?.z).toBeCloseTo(1.5, 9)
+      neons.add(neon ?? "")
+    }
+    expect(neons.size).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe("roofProps, lived in", () => {
+  const ROOF = [
+    [
+      { x: 0, z: 0 },
+      { x: 12, z: 0 },
+      { x: 12, z: -12 },
+      { x: 0, z: -12 },
+      { x: 0, z: 0 }
+    ]
+  ]
+  const share = (style: Parameters<typeof roofProps>[2], model: string, roof = ROOF, area = 144): number => {
+    const roofs = Array.from({ length: 400 }, (_, seed) => roofProps(roof, 14, style, 5, area, { x: 0, z: 1 }, createRandom(seed + 1)))
+    return roofs.filter((props) => props.some((prop) => prop.model === model)).length / roofs.length
+  }
+
+  it("builds a deck on about three roofs in ten where the style has them, and on none of a house or a bungalow", () => {
+    for (const style of ["brownstone", "walkUp", "castIron", "modern", "mansion", "shophouse", "storey"] as const) {
+      expect(share(style, "roofDeck"), style).toBeGreaterThan(0.2)
+      expect(share(style, "roofDeck"), style).toBeLessThan(0.4)
+    }
+    expect(share("house", "roofDeck")).toBe(0)
+    expect(share("bungalow", "roofDeck")).toBe(0)
+  })
+
+  it("builds no deck on a roof under 60 m², and no skylight on one under 30 m²", () => {
+    expect(share("walkUp", "roofDeck", ROOF, 59)).toBe(0)
+    expect(share("walkUp", "roofDeck", ROOF, 60)).toBeGreaterThan(0.2)
+    expect(share("walkUp", "skylight", ROOF, 29)).toBe(0)
+    expect(share("walkUp", "skylight", ROOF, 30)).toBeGreaterThan(0.25)
+  })
+
+  it("sets sun loungers on one roof in ten and solar panels on more of Japan's houses than New York's walk-ups", () => {
+    expect(share("walkUp", "sunLoungers")).toBeGreaterThan(0.04)
+    expect(share("walkUp", "sunLoungers")).toBeLessThan(0.16)
+    expect(share("house", "solarPanels")).toBeGreaterThan(share("walkUp", "solarPanels") + 0.08)
+  })
+
+  it("furnishes a roof again for every 200 m² of it, ten times at most, and gives it one water tower all the same", () => {
+    const WIDE = [
+      [
+        { x: 0, z: 0 },
+        { x: 50, z: 0 },
+        { x: 50, z: -40 },
+        { x: 0, z: -40 },
+        { x: 0, z: 0 }
+      ]
+    ]
+    const roofsOf = (area: number): ReturnType<typeof roofProps>[] =>
+      Array.from({ length: 400 }, (_, seed) => roofProps(WIDE, 14, "walkUp", 5, area, { x: 0, z: 1 }, createRandom(seed + 1)))
+    const mean = (model: string, area: number): number =>
+      roofsOf(area).reduce((sum, props) => sum + props.filter((prop) => prop.model === model).length, 0) / 400
+    // A deck on three roofs in ten, and as many again for each further round: twice at 200 m², eleven times at 2,000.
+    expect(mean("roofDeck", 199)).toBeGreaterThan(0.2)
+    expect(mean("roofDeck", 199)).toBeLessThan(0.4)
+    expect(mean("roofDeck", 200)).toBeGreaterThan(0.45)
+    expect(mean("roofDeck", 200)).toBeLessThan(0.75)
+    expect(mean("roofDeck", 2000)).toBeGreaterThan(2.6)
+    expect(mean("roofDeck", 2000)).toBeLessThan(4)
+    expect(mean("skylight", 2000)).toBeGreaterThan(mean("skylight", 199) * 8)
+    expect(mean("roofVent", 2000)).toBeCloseTo(11, 0)
+    expect(mean("roofDeck", 20000)).toBe(mean("roofDeck", 2000))
+    for (const props of roofsOf(2000)) {
+      expect(props.filter(({ model }) => model === "waterTower").length).toBeLessThanOrEqual(1)
+      for (const prop of props) expect(pointInRings(prop, WIDE)).toBe(true)
+    }
+  })
+
+  it("keeps a deck 2.7 m from the roof's edge, so its string lights hang over the roof", () => {
+    for (let seed = 0; seed < 200; seed++) {
+      for (const prop of roofProps(ROOF, 14, "walkUp", 5, 144, { x: 0, z: 1 }, createRandom(seed))) {
+        if (prop.model !== "roofDeck") continue
+        expect(Math.min(prop.x, 12 - prop.x, -prop.z, 12 + prop.z)).toBeGreaterThanOrEqual(2.7)
+      }
+    }
   })
 })

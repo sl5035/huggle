@@ -1,5 +1,6 @@
+import type { LightLook } from "../art/lights"
 import type { ModelName } from "../art/models"
-import type { ToneName } from "../art/tones"
+import type { NeonTone, ToneName } from "../art/tones"
 import type { GroundPoint } from "../geo/projection"
 import type { StreetNetwork } from "./network"
 import type { SignKind } from "./shopfronts"
@@ -31,6 +32,8 @@ export interface WallBlock {
   height: readonly [number, number]
   out: readonly [number, number]
   tone: ToneName
+  /** The neon colour it shines in after dark as a lit sign does, whatever its tone by day. */
+  lit?: NeonTone
 }
 
 /**
@@ -77,6 +80,16 @@ export interface SignPlan {
   lines?: readonly string[]
   kind: SignKind
   tone: ToneName
+  /** The neon colour its letters shine in after dark. */
+  lit?: NeonTone
+}
+
+/** A light hung at a point, shining on what is near it after dark. */
+export interface LightPlan {
+  x: number
+  y: number
+  z: number
+  look: LightLook
 }
 
 /** Paint on the road: a flat four-sided patch, its corners in order around it. */
@@ -90,6 +103,24 @@ export interface Doorway {
   point: GroundPoint
   outward: GroundPoint
   shop: boolean
+}
+
+/** Someone who stays where they are: sitting at a table, standing about on a roof deck, minding a stall. */
+export interface Idler {
+  x: number
+  /** Their feet, or sitting, their seat. */
+  y: number
+  z: number
+  facing: GroundPoint
+  sits: boolean
+}
+
+/** A fountain: the middle of its water, how far the water reaches from there, and how high its jet plays. */
+export interface Fountain {
+  x: number
+  z: number
+  radius: number
+  jetMeters: number
 }
 
 /** The top step of a stoop, where a cat might sit in the sun. */
@@ -113,6 +144,8 @@ export interface TownPlan {
   doors: Doorway[]
   stoops: Stoop[]
   flags: FlagPole[]
+  idlers: Idler[]
+  fountains: Fountain[]
   benches: PropPlacement[]
   vents: PropPlacement[]
   laundry: PropPlacement[]
@@ -126,6 +159,7 @@ export interface CityPlan {
   props: PropPlacement[]
   signs: SignPlan[]
   paint: PaintPiece[]
+  lights: LightPlan[]
   /** Not drawn by the meshing: handed to the life of the streets. */
   town: TownPlan
 }

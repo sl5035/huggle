@@ -4,6 +4,8 @@ import type { Daylight } from "../life/daylight"
 import type { Weather } from "../life/weather"
 import type { MapMesh } from "../meshing/mapMesh"
 import { createLifeLayer, type LifeLayer } from "./lifeLayer"
+import { createLightLayer, type LightLayer } from "./lightLayer"
+import type { LightingUniforms } from "./pixelRenderer"
 import { createToonMaterial, fogColor, toneColor } from "./toonMaterial"
 
 const DAY_SKY = new THREE.Color(PALETTE.sky)
@@ -50,17 +52,19 @@ function uploadedThenDropped(attribute: THREE.BufferAttribute): THREE.BufferAttr
 export interface MapScene {
   scene: THREE.Scene
   life: LifeLayer
-  /** Lights the map and its life as the daylight and weather say. */
-  light(daylight: Daylight, weather: Readonly<Weather>): void
+  /** The lamps, shop windows and headlights that light what is near them after dark. */
+  lights: LightLayer
+  /** Lights the map and its life as the daylight and weather say, at a moment of the life's own time. */
+  light(daylight: Daylight, weather: Readonly<Weather>, timeSeconds: number): void
 }
 
 /**
  * The sky, the map and the life of its streets: one mesh per chunk of the ground, each skipped when out of view,
  * and one for every figure, all sharing one material.
  */
-export function createMapScene(mesh: MapMesh, metersPerArtPixel: THREE.IUniform<number>): MapScene {
+export function createMapScene(mesh: MapMesh, lighting: LightingUniforms): MapScene {
   const scene = createEmptyScene()
-  const toon = createToonMaterial(metersPerArtPixel)
+  const toon = createToonMaterial(lighting)
   const lightSky = createSkyLight()
   for (const chunk of mesh.chunks) {
     const geometry = new THREE.BufferGeometry()
@@ -78,8 +82,9 @@ export function createMapScene(mesh: MapMesh, metersPerArtPixel: THREE.IUniform<
   return {
     scene,
     life,
-    light(daylight, weather) {
-      toon.light(daylight, weather)
+    lights: createLightLayer(mesh.lights, lighting),
+    light(daylight, weather, timeSeconds) {
+      toon.light(daylight, weather, timeSeconds)
       lightSky(scene, daylight, weather)
     }
   }

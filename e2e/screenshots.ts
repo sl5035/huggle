@@ -113,6 +113,17 @@ export function isNeutral(hex: string): boolean {
   return Math.max(r ?? 0, g ?? 0, b ?? 0) - Math.min(r ?? 0, g ?? 0, b ?? 0) <= 6
 }
 
+/** How many pixels show one of these colours, as 0xrrggbb, each channel within a step: drawing a colour may round it. */
+export function countNear({ colorCounts }: ScreenshotSummary, colors: readonly number[]): number {
+  let near = 0
+  for (const [hex, count] of Object.entries(colorCounts)) {
+    const value = Number.parseInt(hex.slice(1), 16)
+    const isNear = colors.some((color) => [16, 8, 0].every((shift) => Math.abs(((value >> shift) & 255) - ((color >> shift) & 255)) <= 1))
+    if (isNear) near += count
+  }
+  return near
+}
+
 /** The mean colour of the darkest pixels in a picture, as many of them as share of the whole, by perceived lightness. */
 export function meanOfDarkest(colorCounts: Readonly<Record<string, number>>, share: number): { r: number; g: number; b: number } {
   const colors = Object.entries(colorCounts).map(([hex, count]) => {

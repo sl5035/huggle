@@ -1,3 +1,4 @@
+import { LIGHT_LOOKS, type LightLook } from "./lights"
 import type { ToneName } from "./tones"
 
 export type Corner = readonly [number, number, number]
@@ -77,6 +78,7 @@ export const MODELS = {
     box(-0.9, 1.05, -0.5, 0.9, 1.13, 0.5, "trim"),
     box(-0.45, 0.5, 0.45, 0.45, 0.9, 0.47, "awningRed"),
     box(-0.04, 1.13, -0.04, 0.04, 2.25, 0.04, "iron"),
+    box(-0.12, 2.0, 0.04, 0.12, 2.22, 0.28, "lampGlow"),
     ...umbrella(1.15, 2.25, 2.4, "awningPink", "awningCream")
   ],
   waterTower: [
@@ -103,7 +105,54 @@ export const MODELS = {
   bulkhead: [
     box(-1.2, 0, -1.0, 1.2, 2.3, 1.0, "wallStone"),
     box(-0.4, 0, 1.0, 0.4, 1.8, 1.03, "door"),
+    box(-0.14, 1.9, 1.0, 0.14, 2.14, 1.2, "lampGlow"),
     box(-1.3, 2.3, -1.1, 1.3, 2.45, 1.1, "trimDark")
+  ],
+  // A window in a roof, lit from the room below after dark as the windows in the walls are.
+  skylight: [box(-0.9, 0, -0.6, 0.9, 0.3, 0.6, "trimDark"), box(-0.78, 0.3, -0.48, 0.78, 0.36, 0.48, "glass")],
+  solarPanels: [
+    box(-1.6, 0, -0.85, 1.6, 0.14, 0.85, "iron"),
+    box(-1.5, 0.14, -0.75, -0.06, 0.26, 0.75, "tankBlue"),
+    box(0.06, 0.14, -0.75, 1.5, 0.26, 0.75, "tankBlue")
+  ],
+  // A deck on a roof, with strings of lights between its posts, a table and planters: somewhere to have friends up.
+  roofDeck: [
+    box(-2.2, 0, -1.8, 2.2, 0.12, 1.8, "woodLight"),
+    ...[-1.7, 1.7].flatMap((z) => [
+      box(-2.15, 0.12, z - 0.05, -2.05, 2.5, z + 0.05, "iron"),
+      box(2.05, 0.12, z - 0.05, 2.15, 2.5, z + 0.05, "iron"),
+      box(-2.1, 2.42, z - 0.02, 2.1, 2.46, z + 0.02, "iron"),
+      ...[-1.6, -0.8, 0, 0.8, 1.6].map((x) => box(x - 0.09, 2.24, z - 0.09, x + 0.09, 2.42, z + 0.09, "lampGlow"))
+    ]),
+    box(-0.45, 0.12, -0.35, 0.45, 0.66, 0.35, "wood"),
+    box(-2.1, 0.12, 0.85, -1.5, 0.6, 1.45, "wood"),
+    box(-2.05, 0.6, 0.9, -1.55, 1.15, 1.4, "leaf"),
+    box(1.5, 0.12, -1.45, 2.1, 0.6, -0.85, "wood"),
+    box(1.55, 0.6, -1.4, 2.05, 1.05, -0.9, "flowerPink")
+  ],
+  // Two loungers under a parasol, for an afternoon on the roof.
+  sunLoungers: [
+    box(-1.0, 0, -0.9, -0.3, 0.3, 0.9, "awningCream"),
+    box(-1.0, 0.3, -0.9, -0.3, 0.62, -0.5, "awningRed"),
+    box(0.3, 0, -0.9, 1.0, 0.3, 0.9, "awningCream"),
+    box(0.3, 0.3, -0.9, 1.0, 0.62, -0.5, "awningPink"),
+    box(-0.04, 0, -1.04, 0.04, 2.0, -0.96, "iron"),
+    ...umbrella(1.0, 2.0, 2.14, "flowerYellow", "awningCream").map(({ from, to, tone }) =>
+      box(from[0], from[1], from[2] - 1, to[0], to[1], to[2] - 1, tone)
+    )
+  ],
+  // A blanket on the grass with a basket at its corner.
+  picnicBlanket: [
+    box(-0.95, 0.02, -0.75, 0.95, 0.07, 0.75, "awningRed"),
+    box(-0.95, 0.07, -0.3, 0.95, 0.08, -0.1, "awningCream"),
+    box(-0.95, 0.07, 0.3, 0.95, 0.08, 0.5, "awningCream"),
+    box(0.5, 0.07, -0.65, 0.85, 0.4, -0.35, "wood")
+  ],
+  picnicBlanketPink: [
+    box(-0.95, 0.02, -0.75, 0.95, 0.07, 0.75, "awningPink"),
+    box(-0.95, 0.07, -0.3, 0.95, 0.08, -0.1, "awningCream"),
+    box(-0.95, 0.07, 0.3, 0.95, 0.08, 0.5, "awningCream"),
+    box(-0.85, 0.07, -0.65, -0.5, 0.4, -0.35, "wood")
   ],
   chimney: [box(-0.3, 0, -0.3, 0.3, 1.4, 0.3, "wallDeepBrick"), box(-0.36, 1.4, -0.36, 0.36, 1.52, 0.36, "trimDark")],
   roofVent: [box(-0.45, 0, -0.45, 0.45, 0.7, 0.45, "metal"), box(-0.3, 0.7, -0.3, 0.3, 0.85, 0.3, "trimDark")],
@@ -130,6 +179,7 @@ export const MODELS = {
     box(0.54, 0, -0.2, 0.88, 0.46, 0.2, "iron"),
     box(0.8, 0.46, -0.2, 0.88, 0.9, 0.2, "iron"),
     box(-0.04, 0.8, -0.04, 0.04, 2.1, 0.04, "iron"),
+    box(0.14, 0.8, -0.1, 0.34, 1.02, 0.1, "lampGlow"),
     ...umbrella(1.0, 2.1, 2.24, "awningPink", "awningCream")
   ],
   sandwichBoard: [box(-0.3, 0, -0.16, 0.3, 0.92, 0.16, "signDeep"), box(-0.24, 0.16, 0.16, 0.24, 0.82, 0.18, "trim")],
@@ -232,6 +282,7 @@ export const MODELS = {
     box(-0.15, 1.08, -0.4, 0.3, 1.3, 0.0, "flowerYellow"),
     box(0.4, 1.08, -0.4, 0.75, 1.44, 0.0, "flowerRed"),
     box(-0.04, 1.08, 0.3, 0.04, 2.3, 0.38, "iron"),
+    box(-0.12, 2.04, 0.02, 0.12, 2.26, 0.26, "lampGlow"),
     ...umbrella(1.25, 2.3, 2.45, "awningRed", "awningCream")
   ],
   // Two posts and a line on a roof; the washing on it is drawn with the life of the streets.
@@ -243,3 +294,62 @@ export const MODELS = {
 } as const satisfies Readonly<Record<string, Model>>
 
 export type ModelName = keyof typeof MODELS
+
+/** A light hung on a model, at a point in the model's own metres. */
+export interface ModelLight {
+  at: Corner
+  look: LightLook
+}
+
+/** The lights the models carry after dark, each where its lamp is. */
+export const MODEL_LIGHTS: Readonly<Partial<Record<ModelName, readonly ModelLight[]>>> = {
+  lamp: [{ at: [0, 3.7, 0], look: LIGHT_LOOKS.streetLamp }],
+  bulkhead: [{ at: [0, 1.9, 1.8], look: LIGHT_LOOKS.doorLamp }],
+  roofDeck: [{ at: [0, 2.2, 0], look: LIGHT_LOOKS.stringLights }],
+  utilityPole: [{ at: [0, 4.0, 0.96], look: LIGHT_LOOKS.streetLamp }],
+  subwayEntrance: [
+    { at: [-1.12, 2.56, 1.63], look: LIGHT_LOOKS.subwayGlobe },
+    { at: [1.12, 2.56, 1.63], look: LIGHT_LOOKS.subwayGlobe }
+  ],
+  vendingMachine: [{ at: [0, 1.3, 1.2], look: LIGHT_LOOKS.drinkMachine }],
+  cafeTable: [{ at: [0.24, 1.1, 0], look: LIGHT_LOOKS.tableLamp }],
+  hotDogCart: [{ at: [0, 1.9, 0.16], look: LIGHT_LOOKS.stallLamp }],
+  kiosk: [{ at: [0, 1.9, 0.14], look: LIGHT_LOOKS.stallLamp }]
+}
+
+/** Where someone keeps a model company, in its own metres: their feet or, sitting, their seat, and the way they face. */
+export interface ModelSpot {
+  at: Corner
+  /** A unit vector in the model's own x and z. */
+  facing: readonly [number, number]
+  sits: boolean
+}
+
+const standing = (x: number, y: number, z: number, facingX: number, facingZ: number): ModelSpot => ({
+  at: [x, y, z],
+  facing: [facingX, facingZ],
+  sits: false
+})
+const sitting = (x: number, y: number, z: number, facingX: number, facingZ: number): ModelSpot => ({
+  at: [x, y, z],
+  facing: [facingX, facingZ],
+  sits: true
+})
+
+/** The people a model gathers: at a table's chairs, about a roof deck, on a blanket, behind a stall. */
+export const MODEL_SPOTS: Readonly<Partial<Record<ModelName, readonly ModelSpot[]>>> = {
+  cafeTable: [sitting(-0.71, 0.46, 0, 1, 0), sitting(0.71, 0.46, 0, -1, 0)],
+  picnicTable: [sitting(-0.45, 0.5, 0.72, 0, -1), sitting(0.45, 0.5, -0.72, 0, 1)],
+  picnicBlanket: [sitting(-0.45, 0.08, -0.35, 0.6, 0.8), sitting(0.2, 0.08, 0.3, -0.8, -0.6)],
+  picnicBlanketPink: [sitting(0.4, 0.08, -0.3, -0.6, 0.8), sitting(-0.3, 0.08, 0.35, 0.8, -0.6)],
+  roofDeck: [
+    standing(-1.15, 0.12, 0.25, 1, 0),
+    standing(1.05, 0.12, 0.45, -0.9, -0.44),
+    standing(0.25, 0.12, -1.1, 0, 1),
+    standing(0.1, 0.12, 1.1, 0, -1)
+  ],
+  roofGarden: [standing(0.95, 0.08, -0.3, -1, 0), standing(-0.6, 0.08, 0.9, 0.6, -0.8)],
+  sunLoungers: [sitting(-0.65, 0.3, -0.25, 0, 1), sitting(0.65, 0.3, -0.25, 0, 1)],
+  hotDogCart: [standing(0, 0, -0.95, 0, 1), standing(0.35, 0, 1.25, 0, -1)],
+  kiosk: [standing(0, 0, -1.0, 0, 1)]
+}

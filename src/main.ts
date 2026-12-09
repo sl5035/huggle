@@ -110,7 +110,7 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
   worker.onmessage = (event: MessageEvent<MapResponse>) => {
     const response = event.data
     if (response.kind === "mesh") {
-      map = createMapScene(response.mesh, pixels.metersPerArtPixel)
+      map = createMapScene(response.mesh, pixels.lighting)
       scene = map.scene
       if (!settings.empty) life = { town: createTown(response.town, TOWN_SEED), layer: map.life }
       rig.limitTo(response.mesh.bounds)
@@ -144,11 +144,12 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
     daylightAt(nowMs, hour, place.origin, daylight)
     overlay.showHour(hour, heldMs !== undefined)
     if (map === undefined) lightSky(scene, daylight, weather)
-    else map.light(daylight, weather)
+    else map.light(daylight, weather, lifeSeconds)
     pixels.fall(weather, daylight.night, lifeSeconds)
     if (life !== undefined) {
       life.town.update(stepSeconds, rig.groundInView(pixels.artSize, view), busy, weather)
       life.layer.draw(life.town.figures, life.town.figureCount)
+      map?.lights.draw(life.town.figures, life.town.figureCount)
       const { stats } = life.town
       // Tests read these: how many people and cars are simulated, and how many are beyond the margin (none).
       if (canvas.dataset["walkers"] !== `${stats.walkers}`) canvas.dataset["walkers"] = `${stats.walkers}`
@@ -157,7 +158,7 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
     }
     lastFrameMs = timeMs
     pixels.fitCamera(rig.camera, rig.metersPerArtPixel)
-    pixels.render(scene, rig.camera, shift)
+    pixels.render(scene, rig.camera, shift, map?.lights.scene)
     overlay.frameDrawn(timeMs)
     // Screenshots wait for these: the first frame, then the first frame with the map in it.
     canvas.dataset["firstFrame"] ??= "drawn"

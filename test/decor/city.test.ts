@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest"
+import { LIGHT_LOOKS } from "../../src/art/lights"
 import { WASHINGTON_SQUARE_ARCH } from "../../src/geo/projection"
 import { squashedHeight } from "../../src/decor/buildings"
 import { planCity } from "../../src/decor/city"
 import type { PropPlacement, WallFrame } from "../../src/decor/plan"
+import { PARAPET } from "../../src/decor/roofs"
 import { SHOPFRONT_WIDTH } from "../../src/decor/shopfronts"
-import { building, madeUpArea, place, rectangle, road, tree } from "./madeUpArea"
+import { building, ground, madeUpArea, place, rectangle, road, tree } from "./madeUpArea"
 
 // A street running east along z = 0, ten metres wide, and on its north side two buildings sharing a wall at x = 16:
 // a taller one with a cafe and a bakery inside, and a lower one beside it.
@@ -41,7 +43,8 @@ describe("planCity", () => {
   })
 
   it("stands both fronts 4 m back from where the map puts them, still sharing their wall", () => {
-    const fronts = PLAN.walls.filter(({ frame }) => facesStreet(frame))
+    // From the ground: the inner face of a parapet across the roof looks toward the street too.
+    const fronts = PLAN.walls.filter(({ frame, bottom }) => bottom === 0 && facesStreet(frame))
     expect(fronts).toHaveLength(2)
     for (const { frame } of fronts) {
       expect(frame.from.z).toBeCloseTo(-12, 6)
@@ -166,15 +169,25 @@ describe("planCity", () => {
     for (const { x, z } of hydrants) if (!near(x, 40)) expect(Math.hypot(x - 40, z - 6)).toBeGreaterThanOrEqual(40)
   })
 
-  it("sets roof clutter on the roof it belongs to, at that roof's height", () => {
-    const roofModels = new Set(["waterTower", "bulkhead", "roofGarden", "chimney", "roofVent"])
+  it("sets roof clutter on the roof it belongs to, on the roof sunk behind its parapet", () => {
+    const roofModels = new Set([
+      "waterTower",
+      "bulkhead",
+      "roofGarden",
+      "roofDeck",
+      "sunLoungers",
+      "solarPanels",
+      "skylight",
+      "chimney",
+      "roofVent"
+    ])
     const onRoofs = PLAN.props.filter(({ model }) => roofModels.has(model))
     expect(onRoofs.length).toBeGreaterThan(0)
     for (const { x, y, z } of onRoofs) {
       const inTall = x > 0 && x < 16 && z > -20 && z < -8
       const inLow = x > 16 && x < 26 && z > -20 && z < -8
       expect(inTall || inLow).toBe(true)
-      expect(y).toBeCloseTo(inTall ? TALL : LOW, 9)
+      expect(y).toBeCloseTo((inTall ? TALL : LOW) - PARAPET.drop, 9)
     }
   })
 
@@ -195,9 +208,14 @@ describe("planCity", () => {
   })
 })
 
-/** The drawn outline of each building's roof, as the rectangle it spans: west, north, east, south. */
+/**
+ * The drawn outline of each building, all of one height, as the rectangle the top of its walls spans, west, north,
+ * east, south: the roof itself lies lower, a parapet's thickness in.
+ */
 function roofSpans(plan: ReturnType<typeof planCity>): [number, number, number, number][] {
-  return plan.roofs.map(({ rings }) => {
+  const wallTop = Math.max(...plan.roofs.map(({ height }) => height))
+  const tops = plan.roofs.filter(({ height }) => height === wallTop)
+  return tops.map(({ rings }) => {
     const outer = rings[0] ?? []
     const xs = outer.map(({ x }) => x)
     const zs = outer.map(({ z }) => z)
@@ -377,5 +395,156 @@ describe("planCity, region by region", () => {
       plan.town.network.lanes.filter(({ line }) => (line.at(-1)?.x ?? 0) > (line[0]?.x ?? 0)).flatMap(({ line }) => line.map(({ z }) => z))
     expect(Math.max(...eastbound(japan))).toBeLessThan(0)
     expect(Math.min(...eastbound(newYork))).toBeGreaterThan(0)
+  })
+})
+
+describe("planCity, after dark", () => {
+  it("lights the cafe's table, its window and its neon, the doors beside it, and the lamps along the street", () => {
+    const looks = new Map<unknown, number>()
+    for (const { look } of PLAN.lights) looks.set(look, (looks.get(look) ?? 0) + 1)
+    expect(looks.get(LIGHT_LOOKS.shopWindow)).toBe(2)
+    expect(looks.get(LIGHT_LOOKS.tableLamp)).toBe(PLAN.props.filter(({ model }) => model === "cafeTable").length)
+    expect(looks.get(LIGHT_LOOKS.streetLamp)).toBe(PLAN.props.filter(({ model }) => model === "lamp").length)
+    expect(looks.get(LIGHT_LOOKS.subwayGlobe)).toBe(2)
+    expect(PLAN.lights.filter(({ look }) => look.tone === "neonAmber")).toHaveLength(1)
+    // Below the roofs, every light hangs outside the walls as drawn, which stand back to z = -12.
+    for (const { x, y, z } of PLAN.lights) if (y < LOW - 1) expect(x >= 0.5 && x <= 25.5 && z >= -19.5 && z <= -12.5).toBe(false)
+  })
+
+  it("seats two at each of the cafe's tables, for the life of the streets to draw", () => {
+    const tables = PLAN.props.filter(({ model }) => model === "cafeTable")
+    expect(tables.length).toBeGreaterThan(0)
+    const seated = PLAN.town.idlers.filter(({ sits }) => sits)
+    expect(seated).toHaveLength(2 * tables.length)
+    for (const sitter of seated) expect(tables.some((table) => Math.hypot(table.x - sitter.x, table.z - sitter.z) < 0.72)).toBe(true)
+  })
+
+  it("hangs a yard lamp on the longest wall of four in five buildings that face no street", () => {
+    // Twenty sheds 8 m by 5 m in two rows, 40 m and more from the only street.
+    const sheds = Array.from({ length: 20 }, (_, index) => {
+      const west = -95 + (index % 10) * 19
+      const north = index < 10 ? -70 : -55
+      return building(`way/${200 + index}`, rectangle(west, north, west + 8, north + 5), 6)
+    })
+    const plan = planCity(
+      madeUpArea([
+        road("way/1", "residential", [
+          { x: -90, z: 0 },
+          { x: 90, z: 0 }
+        ]),
+        ...sheds
+      ]),
+      WASHINGTON_SQUARE_ARCH,
+      "newYork"
+    )
+    const yardLights = plan.lights.filter(({ look }) => look === LIGHT_LOOKS.yardLamp)
+    const lamps = plan.blocks.filter(({ tone }) => tone === "lampGlow")
+    expect(yardLights.length).toBeGreaterThanOrEqual(12)
+    expect(yardLights.length).toBeLessThanOrEqual(19)
+    expect(lamps).toHaveLength(yardLights.length)
+    for (const lamp of lamps) {
+      expect(lamp.frame.length).toBeCloseTo(8, 6)
+      expect((lamp.along[0] + lamp.along[1]) / 2).toBeCloseTo(4, 6)
+      // 2.8 m up, or where the wall is low, 0.6 m under its top.
+      expect(lamp.height[0]).toBeCloseTo(Math.min(2.8, squashedHeight(6) - 0.6), 6)
+    }
+    expect(plan.lights.filter(({ look }) => look === LIGHT_LOOKS.doorLamp)).toHaveLength(0)
+  })
+})
+
+describe("planCity, on water and open ground", () => {
+  const STREET = road("way/1", "residential", [
+    { x: -90, z: 90 },
+    { x: 90, z: 90 }
+  ])
+
+  it("plays a fountain where the map marks one, lit from over its middle, and leaves a pond dark and still", () => {
+    const plan = planCity(
+      madeUpArea([
+        STREET,
+        ground("way/60", "water", rectangle(-10, -8, 10, 8), { amenity: "fountain", natural: "water" }),
+        ground("way/61", "water", rectangle(40, -8, 60, 8), { natural: "water" })
+      ]),
+      WASHINGTON_SQUARE_ARCH,
+      "newYork"
+    )
+    expect(plan.town.fountains).toHaveLength(1)
+    const [fountain] = plan.town.fountains
+    expect(fountain?.x).toBeCloseTo(0, 6)
+    expect(fountain?.z).toBeCloseTo(0, 6)
+    expect(fountain?.radius).toBeCloseTo(8, 6)
+    const glows = plan.lights.filter(({ look }) => look.tone === "windowTv")
+    expect(glows).toHaveLength(1)
+    expect(glows[0]?.x).toBeCloseTo(0, 6)
+    expect(glows[0]?.z).toBeCloseTo(0, 6)
+    expect(glows[0]?.y).toBeCloseTo((fountain?.jetMeters ?? 0) + 1, 6)
+  })
+
+  it("spreads picnic blankets over a big park's lawn, clear of its edge and its paths, two sitting on each", () => {
+    // A park 80 m by 60 m, with a path across its middle.
+    const plan = planCity(
+      madeUpArea([
+        STREET,
+        ground("way/70", "park", rectangle(-40, -30, 40, 30)),
+        road("way/71", "footway", [
+          { x: -40, z: 0 },
+          { x: 40, z: 0 }
+        ])
+      ]),
+      WASHINGTON_SQUARE_ARCH,
+      "newYork"
+    )
+    const blankets = plan.props.filter(({ model }) => model === "picnicBlanket" || model === "picnicBlanketPink")
+    // One for every 400 m² at most: twelve on 4800 m².
+    expect(blankets.length).toBeGreaterThanOrEqual(6)
+    expect(blankets.length).toBeLessThanOrEqual(12)
+    for (const [index, blanket] of blankets.entries()) {
+      expect(Math.abs(blanket.x)).toBeLessThanOrEqual(37)
+      expect(Math.abs(blanket.z)).toBeLessThanOrEqual(27)
+      expect(Math.abs(blanket.z)).toBeGreaterThanOrEqual(2.2)
+      for (const other of blankets.slice(index + 1))
+        expect(Math.hypot(other.x - blanket.x, other.z - blanket.z)).toBeGreaterThanOrEqual(2.6)
+    }
+    expect(plan.town.idlers.filter(({ sits }) => sits)).toHaveLength(2 * blankets.length)
+  })
+
+  it("lays no picnic in a park under 3000 m²", () => {
+    const plan = planCity(madeUpArea([STREET, ground("way/70", "park", rectangle(-27, -27, 27, 27))]), WASHINGTON_SQUARE_ARCH, "newYork")
+    expect(plan.props.filter(({ model }) => model.startsWith("picnicBlanket"))).toHaveLength(0)
+  })
+
+  it("gathers people on a plaza round a lamp, a group for every 260 m², and on a pitch with no lamp", () => {
+    const planOf = (tags: Record<string, string>): ReturnType<typeof planCity> =>
+      planCity(madeUpArea([STREET, ground("way/80", "plaza", rectangle(-15, -10, 15, 10), tags)]), WASHINGTON_SQUARE_ARCH, "newYork")
+    const square = planOf({ highway: "pedestrian" })
+    const onPlaza = ({ x, z }: { x: number; z: number }): boolean => Math.abs(x) <= 15 && Math.abs(z) <= 10
+    const lamps = square.props.filter((prop) => prop.model === "lamp" && onPlaza(prop))
+    // 600 m²: three groups.
+    expect(lamps).toHaveLength(3)
+    const standing = square.town.idlers.filter(({ sits }) => !sits)
+    expect(standing.length).toBeGreaterThanOrEqual(6)
+    expect(standing.length).toBeLessThanOrEqual(12)
+    for (const person of standing) {
+      expect(onPlaza(person)).toBe(true)
+      expect(lamps.some((lamp) => Math.abs(Math.hypot(lamp.x - person.x, lamp.z - person.z) - 0.75) < 1e-6)).toBe(true)
+    }
+    for (const lamp of lamps) {
+      expect(Math.abs(lamp.x)).toBeLessThanOrEqual(13)
+      expect(Math.abs(lamp.z)).toBeLessThanOrEqual(8)
+    }
+    expect(square.lights.filter((light) => light.look === LIGHT_LOOKS.streetLamp && onPlaza(light))).toHaveLength(3)
+
+    const pitch = planOf({ leisure: "pitch", sport: "basketball" })
+    expect(pitch.town.idlers.filter(({ sits }) => !sits).length).toBeGreaterThanOrEqual(6)
+    expect(pitch.props.filter((prop) => prop.model === "lamp" && onPlaza(prop))).toHaveLength(0)
+  })
+
+  it("gathers no one on a plaza under 150 m²", () => {
+    const plan = planCity(
+      madeUpArea([STREET, ground("way/80", "plaza", rectangle(-6, -6, 6, 6), { highway: "pedestrian" })]),
+      WASHINGTON_SQUARE_ARCH,
+      "newYork"
+    )
+    expect(plan.town.idlers).toHaveLength(0)
   })
 })

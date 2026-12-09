@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest"
+import { LIGHT_LOOKS, neonLight } from "../../src/art/lights"
+import { NEON_TONES } from "../../src/art/tones"
 import type { WallFrame } from "../../src/decor/plan"
 import {
   nameLines,
+  SIGN_KINDS,
+  SIGN_NEON,
   SHOPFRONT_FLOOR_METERS,
   SHOPFRONT_RULES,
   SHOPFRONT_WIDTH,
@@ -178,5 +182,72 @@ describe("shopfrontParts", () => {
       expect(prop.z).toBeCloseTo(1.9, 9)
       expect(prop.front).toEqual(FRONT.outward)
     }
+  })
+})
+
+describe("shopfrontParts, after dark", () => {
+  const partsOf = (tags: Record<string, string>): ReturnType<typeof shopfrontParts> => {
+    const look = shopfrontFor(tags)
+    if (look === undefined) throw new Error(`${JSON.stringify(tags)} has no shopfront`)
+    return shopfrontParts(FRONT, [3, 9], 4.4, look, undefined)
+  }
+  const isNeon = (tone: string): boolean => NEON_TONES.some((neon) => neon === tone)
+
+  it("gives neon only to kinds of shop that have a sign", () => {
+    for (const [kind, tone] of Object.entries(SIGN_NEON)) {
+      expect(SIGN_KINDS).toContain(kind)
+      expect(NEON_TONES).toContain(tone)
+    }
+  })
+
+  it("lights a cafe's light letters in its amber neon, under a tube of it along the top of the board", () => {
+    const cafe = partsOf({ amenity: "cafe" })
+    expect(cafe.sign.lit).toBe("neonAmber")
+    const tubes = cafe.blocks.filter(({ tone }) => isNeon(tone))
+    expect(tubes).toHaveLength(1)
+    expect(tubes[0]?.tone).toBe("neonAmber")
+    expect(tubes[0]?.along).toEqual([3, 9])
+    expect(tubes[0]?.height[1]).toBe(4.4)
+    expect(tubes[0]?.height[0]).toBeCloseTo(4.4 - 0.16, 9)
+    // The board behind lit letters stays dark.
+    expect(cafe.blocks.every(({ lit }) => lit === undefined)).toBe(true)
+  })
+
+  it("lights a bakery's board from within, behind its dark letters, with no neon", () => {
+    const bakery = partsOf({ shop: "bakery" })
+    expect(bakery.sign.lit).toBeUndefined()
+    const boards = bakery.blocks.filter(({ lit }) => lit !== undefined)
+    expect(boards).toHaveLength(1)
+    expect(boards[0]?.lit).toBe("neonCream")
+    expect(boards[0]?.out[1]).toBeGreaterThan(0.2)
+    expect(bakery.blocks.some(({ tone }) => isNeon(tone))).toBe(false)
+  })
+
+  it.each(SHOPFRONT_RULES.map((rule) => [JSON.stringify(rule.when), rule] as const))(
+    "lights the sign of %s one way: its letters or the board behind them, never both",
+    (_when, rule) => {
+      const parts = shopfrontParts(FRONT, [3, 9], 4.4, rule.style, undefined)
+      const boards = parts.blocks.filter(({ lit }) => lit !== undefined)
+      expect((parts.sign.lit === undefined ? 0 : 1) + boards.length).toBe(1)
+    }
+  )
+
+  it("lights the sidewalk from every shop's window, 1.6 m out from the middle of its glass", () => {
+    const shops: Record<string, string>[] = [{ amenity: "cafe" }, { shop: "bakery" }, { shop: "hardware" }]
+    for (const tags of shops) {
+      const window = partsOf(tags).lights.filter(({ look }) => look === LIGHT_LOOKS.shopWindow)
+      expect(window).toHaveLength(1)
+      // The glass runs from the start of the front to the door, 1.3 m short of its end.
+      expect(window[0]?.x).toBeCloseTo((3 + 9 - 0.2 - 1.1) / 2, 9)
+      expect(window[0]?.z).toBeCloseTo(1.6, 9)
+      expect(window[0]?.y).toBeCloseTo(1.2, 9)
+    }
+  })
+
+  it("throws a neon sign's colour on the wall from the middle of the board's top, and a plain sign throws none", () => {
+    const cafe = partsOf({ amenity: "cafe" })
+    expect(cafe.lights).toHaveLength(2)
+    expect(cafe.lights[1]).toEqual({ x: 6, y: 4.4, z: 0.9, look: neonLight("neonAmber") })
+    expect(partsOf({ shop: "bakery" }).lights).toHaveLength(1)
   })
 })

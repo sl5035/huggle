@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { createGrid, pointInRings, pullBack, seedOf, twiceSignedArea, wallFrames } from "../../src/decor/ground"
+import { createGrid, fromProp, onProp, pointInRings, pullBack, seedOf, twiceSignedArea, wallFrames } from "../../src/decor/ground"
+import type { PropPlacement } from "../../src/decor/plan"
 import type { GroundPoint } from "../../src/geo/projection"
 
 /** A closed square ring, size metres a side, from (x, z) toward +x and +z. */
@@ -135,5 +136,36 @@ describe("pullBack", () => {
     const ring = rectangle(0, -5, 10, 0)
     expect(pullBack(ring, false, () => 0)).toEqual(ring)
     expect(pullBack(ring, false, () => 4)).toBeUndefined()
+  })
+})
+
+describe("fromProp and onProp", () => {
+  const placed = (frontX: number, frontZ: number, scale = 1): PropPlacement => ({
+    model: "bench",
+    x: 10,
+    y: 2,
+    z: -4,
+    front: { x: frontX, z: frontZ },
+    scale
+  })
+
+  it("keeps a model's own axes when its front faces south, as it was drawn", () => {
+    expect(fromProp(placed(0, 1), 1, 0)).toEqual({ x: 1, z: 0 })
+    expect(fromProp(placed(0, 1), 0, 1)).toEqual({ x: 0, z: 1 })
+    expect(onProp(placed(0, 1), [0.5, 1.5, 2])).toEqual({ x: 10.5, y: 3.5, z: -2 })
+  })
+
+  it("turns a model's front to the way it faces, and its right with it", () => {
+    // Facing east, what was in front lies east, and what was to its right lies north.
+    const east = fromProp(placed(1, 0), 0, 1)
+    expect(east.x).toBeCloseTo(1, 9)
+    expect(east.z).toBeCloseTo(0, 9)
+    const right = fromProp(placed(1, 0), 1, 0)
+    expect(right.x).toBeCloseTo(0, 9)
+    expect(right.z).toBeCloseTo(-1, 9)
+  })
+
+  it("scales a point with its model, from the model's base", () => {
+    expect(onProp(placed(0, 1, 2), [0.5, 1.5, 2])).toEqual({ x: 11, y: 5, z: 0 })
   })
 })

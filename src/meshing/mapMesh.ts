@@ -1,13 +1,14 @@
 import { MODELS } from "../art/models"
 import { PALETTE } from "../art/palette"
-import { NIGHT_LIGHTS, TONES, type ToneName } from "../art/tones"
+import { NEON_TONES, type NeonTone, NIGHT_LIGHTS, type ToneName } from "../art/tones"
 import type { CityPlan } from "../decor/plan"
 import type { SignKind } from "../decor/shopfronts"
 import { isPath, roadWidth } from "../decor/street"
 import { createProjection, type GroundPoint, type LonLat } from "../geo/projection"
 import type { MapArea } from "../map/schema"
 import { createRandom } from "../platform/random"
-import { LAMP_GLOW, linearColor, type SurfaceColor, windowGlow } from "./color"
+import { LAMP_GLOW, linearColor, neonGlow, signGlow, type SurfaceColor, toneLinear, windowGlow } from "./color"
+import { packLights } from "./lights"
 import { addBlock, addFlatPolygon, addModel, addPitchedRoof, addRibbon, addSign, addSlab, addWall } from "./shapes"
 import { createChunkedBuilder, type MeshArrays } from "./triangles"
 
@@ -24,6 +25,8 @@ export interface MapMesh {
   chunks: MeshArrays[]
   /** The area the data covers; the plate under it reaches a little further. */
   bounds: GroundBounds
+  /** The lights that shine on the map after dark, as packLights lays them out. */
+  lights: Float32Array
 }
 
 /** The words the shop signs say, by kind: user-facing text, handed in by whoever holds it. */
@@ -63,17 +66,19 @@ export function buildMapMesh(area: MapArea, plan: CityPlan, signWords: SignWords
   const colorOf = (name: ToneName): SurfaceColor => {
     let color = toneColors.get(name)
     if (color === undefined) {
-      const tone: { base: keyof typeof PALETTE; toward?: keyof typeof PALETTE; amount?: number } = TONES[name]
-      const [red, green, blue] = linearColor(
-        PALETTE[tone.base],
-        tone.toward === undefined ? undefined : PALETTE[tone.toward],
-        tone.amount ?? 0
-      )
+      const [red, green, blue] = toneLinear(name)
       const light = NIGHT_LIGHTS[name]
-      color = light === undefined ? [red, green, blue] : [red, green, blue, light === "lamp" ? LAMP_GLOW : windowGlow(0)]
+      const neon = NEON_TONES.find((tone) => tone === name)
+      if (neon !== undefined) color = [red, green, blue, neonGlow(neon)]
+      else color = light === undefined ? [red, green, blue] : [red, green, blue, light === "lamp" ? LAMP_GLOW : windowGlow(0)]
       toneColors.set(name, color)
     }
     return color
+  }
+  /** A tone by day that shines as a lit sign after dark, in a neon colour of its own. */
+  const litColor = (name: ToneName, lit: NeonTone | undefined): SurfaceColor => {
+    const color = colorOf(name)
+    return lit === undefined ? color : [color[0], color[1], color[2], signGlow(lit)]
   }
   // Each window lights up at its own share of lit windows, so a street lights up a window at a time as evening falls.
   const windows = createRandom(WINDOWS_SEED)
@@ -109,9 +114,10 @@ export function buildMapMesh(area: MapArea, plan: CityPlan, signWords: SignWords
     if (roof.pitch === undefined) addFlatPolygon(builder, roof.rings, roof.height, colorOf(roof.tone))
     else addPitchedRoof(builder, roof.pitch, roof.height, colorOf(roof.tone), colorOf(roof.pitch.gableTone))
   }
-  for (const block of plan.blocks) addBlock(builder, block, blockColor(block.tone))
-  for (const prop of plan.props) addModel(builder, prop, MODELS[prop.model], colorOf)
-  for (const sign of plan.signs) addSign(builder, sign, sign.lines ?? [signWords[sign.kind]], colorOf(sign.tone))
+  for (const block of plan.blocks)
+    addBlock(builder, block, block.lit === undefined ? blockColor(block.tone) : litColor(block.tone, block.lit))
+  for (const prop of plan.props) addModel(builder, prop, MODELS[prop.model], blockColor)
+  for (const sign of plan.signs) addSign(builder, sign, sign.lines ?? [signWords[sign.kind]], litColor(sign.tone, sign.lit))
   for (const { corners, tone } of plan.paint) addFlatPolygon(builder, [[...corners, corners[0]]], LAYER_HEIGHT_METERS.paint, colorOf(tone))
-  return { chunks: builder.finish(), bounds }
+  return { chunks: builder.finish(), bounds, lights: packLights(plan.lights) }
 }

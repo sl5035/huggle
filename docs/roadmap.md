@@ -13,6 +13,7 @@ This page may name steps by number; code comments, commits and pull requests nev
 | 2. Warmth | Done 2026-12-08 |
 | 3. Life layer | Done 2026-12-08 |
 | The world from global data | Three-place trial done 2026-12-08; a map that streams in tiles is next |
+| A livelier city, most of all at night | Built 2026-12-09, at the owner's request, ahead of the streaming map |
 | 4. Zoom levels | After the streaming map |
 | 5. Friends and the huggle | |
 | 6. Time of day and weather | Built, ahead of steps 4 and 5 at the owner's request |
@@ -147,6 +148,49 @@ Then regional styles, as the owner asked on 2026-12-08. Each place names its reg
 
 Open: signs for schools, churches, offices and services; shop colours without street photos; whether the estimated heights in Shimokitazawa and Yaba, about three storeys at the median, are too tall.
 
+## A livelier city, most of all at night
+
+The owner found the city lifeless and dull on 2026-12-08, and soulless after dark, beside two crowded illustrated cities and three pixel cities at night, which `docs/art-direction.md` describes. Set beside them, Huggle's frames differed in four ways: its roofs were bare lids; its people only passed, and nobody stayed anywhere; its streets were thinly peopled; and its night was the day's picture tinted blue, with windows in one yellow and no light falling on anything.
+
+Built:
+
+- **Roofs in use.** A flat roof lies sunk behind a parapet in its walls' colour, in tar, clay, silver paint or moss, and carries skylights, solar panels, sun loungers and gardens beside the water towers. Three in ten of the roofs with room have a deck: boards, a table, people, and a string of bulbs. A large roof is furnished again for every 200 m² of it, ten times at most, and still has one water tower: the 132 roofs of over 250 m² are half the flat roof of the real map, and each had one small set of furniture in a corner.
+- **People who stay.** Two sit at every café table and picnic bench, on the blankets spread over the lawns of the big parks and on the sun loungers; people stand about on the roof decks and in the roof gardens, someone minds every kiosk and cart, and twos, threes and fours talk round a lamp on every plaza. The fountain plays. They come out as the streets fill, all of them once the streets are four fifths as busy as the rush. A light rain or a steady snow sends every one of them indoors, where it only thins the walkers.
+- **Fuller streets.** At the rush there is a walker for every 4 m of sidewalk in place of every 6, and a car for every 16 m of lane in place of every 22: over nine street views of the real map, 1,564 walkers and 254 cars where there were 1,043 and 192. The most there may be at once is as before, 900 walkers and 300 cars, which the whole map in view already reached, so the far view gains its people from those who stay. A frame has room for 6,000 figures in 60,000 boxes, up from 2,400 in 32,000; the fullest, the West Village at a dry rush hour, draws 4,159 in 42,951.
+- **A night that is lit.** Each colour falls back to 13% of its light in the night sky's blue, where it kept 30%, under a moon opposite the sun that still gives a wall a lit side, and leaves and lawns keep four fifths of their hue, so a park at night is dark green. Windows light up one by one and burn in five lights: of every twenty, eleven the window glow, four amber, three cream, one rose and one a television that flickers. Where people eat, drink and go out, a shop burns neon in its kind's colour; the rest light their signs plainly, or from within.
+- **Pools of light.** Every street lamp, shop window, doorway, roof deck, café table, stall, drink machine, subway globe, headlight, tail light and signal lights what is near it, and so do floodlights on the arch and the fountain's water. By a light a surface shows its own daytime colour, tinted as far as the light is coloured, in three hard steps. Where lights overlap the strongest alone shows, so pools join without a brighter seam. Lamps and neon glow one art pixel past their edge.
+- **How it is drawn.** The toon material writes each pixel's colour by lamplight to a third image. Each light is a rectangle over the pixels it reaches, nine numbers a light, drawn instanced into an image of the lights alone, which keeps the strongest at each pixel; the composite reads both. The lights that move, headlights, tail lights and signals, are written each frame, up to 1,024 of them.
+
+On the real map: 2,623 lights, of them 1,182 over doors, 509 street lamps, 301 shop windows, 243 neon and 220 strings of bulbs, one over each roof deck; all 301 signs lit, 195 in their letters and 106 as boards lit from within, 243 of them under a neon tube; 1,562 people who stay, 420 of them sitting, at 62 café tables, 29 picnic benches and 29 blankets, on 220 roof decks and 90 pairs of sun loungers and in 107 roof gardens; 768 skylights and 147 solar panels. The West Village from global data has 3,142 lights and 1,685 people who stay, Shimokitazawa 4,584, 1,067 of them neon, and 1,013, and Yaba 1,840 and 653. The real map is 1,803,529 triangles, where it was 1,712,547.
+
+Fixed on the way:
+
+- **Panning flickered again.** By day one art pixel of outline came and went; at night six to thirty pixels changed a step of lamplight on nearly every frame. The cause was not the camera: the depth the GPU works out between a triangle's corners changes in its last bit, at about a quarter of the pixels, each time the camera moves a whole pixel, which tips an outline or a step of light that sits on its threshold. The GPU's depth still decides what is in front. For outlines and lights, the toon material now writes to a fourth image each pixel's depth on its own face's plane, worked out from the plane alone and counted in whole pixels, which is the same in every frame.
+- **Outlines in lamplight were grey.** A lamplit surface is bright and warm and its outline leaned toward the night's dark blue, its opposite, so the two cancelled: 174 art pixels at the arch at half past ten, and more in Shimokitazawa. A silhouette is now drawn on the surface as the night left it, so an outline is the same deep blue in a pool of light as outside it.
+- **The fountain's drops hung dark over its lit water.** They were puffs of steam, and the light over the jet reached only their tops. The water has a colour of its own now, sky toward cream, which shines after dark as a lamp does.
+- **A triangle's stored normal is pinned to its plane** by a unit test over every triangle of all four maps, since the depth above is worked out from it.
+
+Checked on an Apple M5 Pro in Chrome, on mains power:
+
+- **The night.** At half past ten, lamps, windows and neon lift 13% to 64% of each of seven views above anything the moon lights, the least in Yaba and the most at the fountain, and none has a grey or black pixel; before the outlines were fixed, each of the six tried held between 10 and 226 grey colours. With nobody about, 55% of the park is lamplit, and eight flat colours cover 30% of the view, as hard steps do and a smooth fade would not. Neon's colours fill 0.24% of the shopping street at night and 0.02% by day. The fountain's drops cover 173 art pixels in their own colour, and none without the fix.
+- **Panning.** Over 120 frames, no pixel of the map changes by day or after dark.
+- **The frame rate.** Panning for 10 s, over three runs of twelve cases, by day and after dark, at street zoom and at the farthest, in every place and in rain and snow: 59.7 to 60.0 fps, with at most two frames over 20.7 ms in a case; the same twelve ran at 59.7 to 60.0 before the change. With the display's cap lifted, a frame at street zoom takes 1.55 to 1.60 ms, as it did. With the whole map in view it takes 2.0 to 2.4 ms where it took 1.3 to 1.6, and the difference is the crowd, written box by box each frame: about twice the boxes.
+
+Decided on the way:
+
+- The browser test of the day's light counted lit windows by the window glow alone; it counts all five lights. It asked the golden hour to warm the frame's mean by five steps of red over blue and now asks three: the roofs painted silver are blue, which gold leaves alone, and a clay roof is redder than gold to begin with. On the same street the walls and the road are gilded as before.
+- Nobody sits out in the rain. At first rain thinned those who sit and stand about as it thins walkers, which left picnics on wet lawns.
+- Marking a triangle's first corner as the one its flat values come from, which WebGL offers as an extension, was tried against the flicker and left out: it changed nothing that could be measured.
+
+Open:
+
+- What the crowded cities have and this has not: a queue outside a shop, cyclists, scooters and lorries, a band on a roof, a pool or a court on one.
+- The fountain is twenty drops, one after another, not a jet with a ring of smaller ones round it.
+- A picnic blanket stays out on the lawn in the rain after its people have gone indoors.
+- Yaba's yards are dark away from its doors and lamps: its night view is the least lit of the seven.
+- With the whole map in view a frame costs half as much again, and those who stay are written again each frame though they hardly move. A phone has not been measured. What is drawn that far out is for the zoom levels to settle.
+- The frame-rate test starts as the view arrives, so it counts the frame or two in which the rest of the map is first handed to the GPU: about 100 MB when the whole of it comes into view, as before this change.
+
 ## 4. Zoom levels
 
 - Neighbourhood: chunky blocks, landmarks, small cars.
@@ -187,7 +231,7 @@ Then the weather, from New York's own, as the owner chose on 2026-12-08:
 - The app asks the National Weather Service for the latest observations at its Downtown Manhattan station, 3 km south of the arch, when it opens and every 10 minutes after. It reads the newest that reports anything, if it is under three hours old, as cloud, rain, snow and fog from 0 to 1: the station's cloud layers, what it says is falling and how hard, and how far it can see. An answer it cannot read is reported in the console and changes nothing; a call that fails changes nothing either, so the weather stays clear until a reading arrives, and a change rolls in over a few seconds. The request carries nothing about the person using it, though the service, like any server, sees the address it comes from.
 - `?weather=clear`, `cloudy`, `rain`, `snow` or `fog` sets the weather by hand and asks for nothing, which is how every browser test opens.
 - Under cloud the steps of light close toward a dim one, the low sun no longer gilds, and the sky turns lavender. Rain falls as slanted streaks of light blue, one art pixel wide and four long, and darkens what faces the sky. Snow drifts down in flakes of one and two pixels and settles on roofs, sidewalks, grass and tree tops, but not on the dark road, which traffic keeps clear. Fog lies thickest in the street and thins toward the roofs. Rain and snow fall on a pattern fixed to the ground, so they pan with the city, and after dark they go half as far into the night as the city, lit by the street: all the way, settled snow hid the falling flakes.
-- Steady rain sends nearly two in five people indoors and puts most of the rest under umbrellas in eight colours; light rain sends one in five. Steady snow sends one in five indoors.
+- Steady rain sends nearly two in five of those walking indoors and puts most of the rest under umbrellas in eight colours; light rain sends one in five. Steady snow sends one in five indoors.
 - Fog over everything in one colour turned the colours opposite it grey, lavender fog on green grass most of all, so fog lifts each colour mostly toward a pale shade of its own hue, and settled snow keeps a quarter of the hue beneath it: cream snow on blue metal went grey.
 
 Checked on an Apple M5 Pro in Chrome: on MacDougal Street, no weather has a grey pixel, and in each the darkest 2% lean purple. Cloud closes the gap between lit and shaded faces by a fifth and dims the street; rain covers over 1% of the picture; snow falls and lies, lightening the street; fog cuts that gap to two fifths. In rain, fewer people are out and most carry umbrellas. A light rain served by the test itself, with no network, rolls in within seconds from the one address the app asks; a call that fails leaves the frame pixel for pixel as clear, with nothing logged by the app. Unit tests read a real observation of light rain and samples of the service's answers. Panning for 10 s ran at 59.9 fps at street zoom in rain, and at 60.0 and 59.2 fps at the farthest zoom in snow over two runs, the lower with one pause of 117 ms; in clear weather, 59.9 at street zoom and 59.9 to 60.0 at the farthest.
@@ -195,12 +239,12 @@ Checked on an Apple M5 Pro in Chrome: on MacDougal Street, no weather has a grey
 Then a time slider and a bluer night, as the owner asked on 2026-12-08:
 
 - A slider at the top left picks an hour of the day in quarter hours. The light and how busy the streets are change to it at once, and it holds on the day shown until Back to now follows New York's clock again. The weather stays New York's own.
-- Night was too purple: everything leaned 80% of the way toward shadow purple, which also flattened the city into one colour. Now each colour keeps its own lightness at full dark, at 30% in linear light, in the night sky's blue, shadow purple a quarter of the way toward water, with a tenth of its own hue, so cream walls stay lighter than brownstone. Outlines turn with everything else.
+- Night was too purple: everything leaned 80% of the way toward shadow purple, which also flattened the city into one colour. Now each colour keeps its own lightness at full dark, at 30% in linear light, in the night sky's blue, shadow purple a quarter of the way toward water, with a tenth of its own hue, so cream walls stay lighter than brownstone. Outlines turn with everything else. The dark went deeper, to 13%, once lamps lit the ground, as "A livelier city, most of all at night" tells.
 - The way from a warm colour to its night blue passes grey: steam went pure grey at dusk, and the road nearly did. So dusk holds each colour at least as far from grey as its day or night colour, whichever is greyer, and warm walls pass through lilac.
 
 Checked on an Apple M5 Pro in Chrome: a unit test turns every tone, in every step of light, through dusk in twentieths, and none comes within six steps of grey; at full dark each is blue, its red less than ten above its green, and darker than by day. On MacDougal Street at 10:30 pm the frame's mean colour went from (127, 105, 127) to (95, 97, 123), and no view has a grey pixel at dusk, at 9 pm or at night, nor at night in rain, snow or fog. Dragged to 10:30 pm, the slider lights the street as night, with the same mean colour as `?hour=22.5`; Back to now draws the afternoon again pixel for pixel. Panning for 10 s ran at 59.7 fps at street zoom and 59.9 in rain, and 59.9 at the farthest zoom clear and in snow.
 
-Open: pools of lamplight on the ground would warm the park at night, which reads flatter than the streets, and greener at night in the rain. Snow lies only while it falls, as the weather the app reads says nothing of what fell before.
+Open: snow lies only while it falls, as the weather the app reads says nothing of what fell before. Pools of lamplight on the ground, open here at first, came with "A livelier city, most of all at night".
 
 ## 7. Couples and trust (proposed)
 

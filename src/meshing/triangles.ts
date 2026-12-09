@@ -8,8 +8,8 @@ export interface MeshArrays {
   normals: Float32Array
   colors: Float32Array
   /**
-   * A byte a vertex for how it lights up after dark: 0, never; 1 to 254, a window that glows warm once that many 254ths
-   * of the windows are lit; 255, a lamp that shines in its own colour all night.
+   * A byte a vertex for how it lights up after dark: 0, never; up to WINDOW_GLOWS, a window lit once that share of the
+   * windows is; from NEON_GLOW neon and from SIGN_GLOW a lit sign, in the colour it counts; 255, a lamp in its own.
    */
   glows: Uint8Array
 }
