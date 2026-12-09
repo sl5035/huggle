@@ -49,12 +49,14 @@ export interface PropPlacement {
   scale: number
 }
 
-/** The face of a sign board, where the shop's word is written in letters of the given tone. */
+/** The face of a sign board, where the shop's name, or else its kind's word, is written in letters of the given tone. */
 export interface SignPlan {
   frame: WallFrame
   along: readonly [number, number]
   height: readonly [number, number]
   out: number
+  /** The shop's own name in sign letters, a line each. */
+  lines?: readonly string[]
   kind: SignKind
   tone: ToneName
 }

@@ -1,19 +1,17 @@
 import { describe, expect, it } from "vitest"
 import { GLYPHS } from "../../src/art/font"
+import { UNCARING_WORDS } from "../../src/art/words"
 import { SIGN_KINDS } from "../../src/decor/shopfronts"
 import { STRINGS, t } from "../../src/ui/strings"
 
-// Huggle's words are caring, never surveillance: these stems may not start a word anywhere a user can read.
-const BANNED = /\b(track|spy|spie|watch)/i
-
 describe("STRINGS", () => {
   it.each(Object.entries(STRINGS))("%s never uses a banned word", (_key, text) => {
-    expect(text).not.toMatch(BANNED)
+    expect(text).not.toMatch(UNCARING_WORDS)
   })
 
   it("the banned-word check catches every form of the words", () => {
     for (const word of ["Track", "tracking", "tracker", "spy", "spied", "spies", "watch", "watching", "Watched"]) {
-      expect(word).toMatch(BANNED)
+      expect(word).toMatch(UNCARING_WORDS)
     }
   })
 })

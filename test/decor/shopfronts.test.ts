@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 import type { WallFrame } from "../../src/decor/plan"
-import { SHOPFRONT_RULES, shopfrontFor, shopfrontParts } from "../../src/decor/shopfronts"
+import {
+  nameLines,
+  SHOPFRONT_FLOOR_METERS,
+  SHOPFRONT_RULES,
+  SHOPFRONT_WIDTH,
+  shopfrontFor,
+  shopfrontParts,
+  shopfrontWidthFor
+} from "../../src/decor/shopfronts"
 
 const FRONT: WallFrame = { from: { x: 0, z: 0 }, to: { x: 12, z: 0 }, length: 12, along: { x: 1, z: 0 }, outward: { x: 0, z: 1 } }
 
@@ -43,10 +51,61 @@ describe("shopfrontFor", () => {
   })
 })
 
+describe("nameLines", () => {
+  it("writes a name that fits on one line", () => {
+    expect(nameLines("Bosco", 6.2)).toEqual(["BOSCO"])
+    expect(nameLines("Joe's Pizza", 7.5)).toEqual(["JOE'S PIZZA"])
+  })
+
+  it("splits a name too wide for one line between words, where its wider line is narrowest", () => {
+    expect(nameLines("Joe's Pizza", 6.2)).toEqual(["JOE'S", "PIZZA"])
+    expect(nameLines("Le Poisson Rouge", 7)).toEqual(["LE POISSON", "ROUGE"])
+  })
+
+  it("shortens a word as signs do only when the full name does not fit, keeping it with the word it ends", () => {
+    expect(nameLines("Bleecker Street Pizza", 7.5)).toEqual(["BLEECKER ST", "PIZZA"])
+    expect(nameLines("Bleecker Street Pizza", 6.2)).toBeUndefined()
+    expect(nameLines("Court Street", 6.2)).toEqual(["COURT", "STREET"])
+  })
+
+  it("keeps to the lines it is allowed", () => {
+    expect(nameLines("Joe's Pizza", 6.2, 1)).toBeUndefined()
+  })
+
+  it.each([
+    ["no name", undefined],
+    ["a name too long for two lines", "Skirball Center for the Performing Arts"],
+    ["a word too long for any board", "Supercalifragilistic"],
+    ["a word Huggle never shows", "Watchtower Books"],
+    ["a character the letters cannot draw", "Café ☕"]
+  ])("writes nothing for %s, even on the widest board", (_why, name) => {
+    expect(nameLines(name, SHOPFRONT_WIDTH.widest - 0.3)).toBeUndefined()
+  })
+})
+
+describe("shopfrontWidthFor", () => {
+  it("gives a name that fits the usual shopfront the usual width", () => {
+    expect(shopfrontWidthFor("Bosco")).toBe(SHOPFRONT_WIDTH.most)
+    expect(shopfrontWidthFor(undefined)).toBe(SHOPFRONT_WIDTH.most)
+  })
+
+  it("widens a shopfront as far as a longer name needs, on one line where it can", () => {
+    // JOE'S PIZZA on one line: 43 letter pixels of 0.17 m, and 0.15 m of board either side.
+    expect(shopfrontWidthFor("Joe's Pizza")).toBeCloseTo(43 * 0.17 + 0.3, 9)
+    // Too long for one line on the widest front, it widens for its wider line, ROCKMEISHA, of 39.
+    expect(shopfrontWidthFor("Rockmeisha Izakaya")).toBeCloseTo(39 * 0.17 + 0.3, 9)
+    expect(shopfrontWidthFor("Rockmeisha Izakaya")).toBeLessThanOrEqual(SHOPFRONT_WIDTH.widest)
+  })
+
+  it("does not widen for a name no shopfront fits", () => {
+    expect(shopfrontWidthFor("Skirball Center for the Performing Arts")).toBe(SHOPFRONT_WIDTH.most)
+  })
+})
+
 describe("shopfrontParts", () => {
   const look = shopfrontFor({ amenity: "cafe" })
   if (look === undefined) throw new Error("a cafe has no shopfront")
-  const parts = shopfrontParts(FRONT, [3, 9], 4.4, look)
+  const parts = shopfrontParts(FRONT, [3, 9], 4.4, look, undefined)
 
   it("keeps the glass, door, board and awning within its stretch of the ground floor", () => {
     for (const block of parts.blocks) {
@@ -71,6 +130,25 @@ describe("shopfrontParts", () => {
     expect(parts.sign.height[0]).toBeGreaterThan(door?.height[1] ?? Number.POSITIVE_INFINITY)
     expect(awning.length).toBeGreaterThan(0)
     for (const stripe of awning) expect(stripe.height[1]).toBeLessThanOrEqual(parts.sign.height[0])
+  })
+
+  it("writes the shop's own name when it has one, and its kind's word when it has none", () => {
+    expect(parts.sign.lines).toBeUndefined()
+    expect(shopfrontParts(FRONT, [3, 9], 4.4, look, "Bosco").sign.lines).toEqual(["BOSCO"])
+  })
+
+  it("writes a two-line name on a taller board, over a door as tall as a one-line shop's", () => {
+    const oneLine = shopfrontParts(FRONT, [3, 9], SHOPFRONT_FLOOR_METERS.oneLine, look, "Bosco")
+    const twoLines = shopfrontParts(FRONT, [3, 9], SHOPFRONT_FLOOR_METERS.twoLines, look, "Joe's Pizza")
+    const doorTop = (shop: typeof parts): number => shop.blocks.find(({ tone }) => tone === "door")?.height[1] ?? Number.NaN
+    expect(twoLines.sign.lines).toEqual(["JOE'S", "PIZZA"])
+    // Two lines of letters five pixels tall, a pixel apart, at the smallest that reads.
+    expect(twoLines.sign.height[1] - twoLines.sign.height[0]).toBeGreaterThanOrEqual(11 * 0.17)
+    expect(doorTop(twoLines)).toBeCloseTo(doorTop(oneLine), 9)
+  })
+
+  it("writes its kind's word when a ground floor is too low for the two lines its name needs", () => {
+    expect(shopfrontParts(FRONT, [3, 9], SHOPFRONT_FLOOR_METERS.oneLine, look, "Joe's Pizza").sign.lines).toBeUndefined()
   })
 
   it("stands what goes outside on the sidewalk in front, facing the street", () => {

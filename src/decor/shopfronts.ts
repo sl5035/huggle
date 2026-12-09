@@ -1,5 +1,7 @@
+import { columnsOf, LETTER_PIXEL_METERS, signLettering } from "../art/font"
 import type { ModelName } from "../art/models"
 import type { ToneName } from "../art/tones"
+import { UNCARING_WORDS } from "../art/words"
 import { onWall } from "./ground"
 import type { Doorway, PropPlacement, SignPlan, WallBlock, WallFrame } from "./plan"
 
@@ -147,12 +149,22 @@ export function shopfrontFor(tags: Readonly<Record<string, string>>): ShopfrontS
   return rule?.style
 }
 
-/** How much of a wall one shopfront takes, at most and at least. */
-export const SHOPFRONT_WIDTH = { most: 6.5, least: 3.2 }
-/** A ground floor that holds a shopfront is at least this tall: a door for people drawn larger than life, and a sign above it. */
-export const SHOPFRONT_FLOOR_METERS = 4.4
+/** How much of a wall one shopfront takes: at least, at most, and at most for a name that needs more. */
+export const SHOPFRONT_WIDTH = { least: 3.2, most: 6.5, widest: 9 }
+/** How tall a ground floor with a shopfront is: a door for people drawn larger than life, and a sign of one line or two above. */
+export const SHOPFRONT_FLOOR_METERS = { oneLine: 4.4, twoLines: 5 }
 
-const BOARD_METERS = 1.5
+const BOARD_METERS = { oneLine: 1.5, twoLines: 2.1 }
+/** The board left bare at either end of a sign. */
+const SIGN_MARGIN_METERS = 0.15
+const DOOR_TOP_METERS = 2.7
+/** Words a sign shortens, as signs do, when a name would not fit in full. */
+const SHORTENED = new Map([
+  ["STREET", "ST"],
+  ["AVENUE", "AVE"],
+  ["COMPANY", "CO"],
+  ["AND", "&"]
+])
 const AWNING_STEP = { out: 0.45, drop: 0.2 }
 const AWNING_STRIPE_METERS = 0.42
 const DOOR_WIDTH_METERS = 1.1
@@ -165,11 +177,67 @@ export interface ShopfrontParts {
   door: Doorway
 }
 
-/** The glass, door, sign board, striped awning and sidewalk props of one shopfront on a ground floor floorTop tall. */
-export function shopfrontParts(frame: WallFrame, along: readonly [number, number], floorTop: number, look: ShopfrontStyle): ShopfrontParts {
+function widestLineMeters(lines: readonly string[]): number {
+  return Math.max(...lines.map(columnsOf)) * LETTER_PIXEL_METERS.least
+}
+
+/** Words in one line, or in two split where the wider is narrowest, whichever is fewer and fits widthMeters. */
+function linesThatFit(words: readonly string[], widthMeters: number, mostLines: 1 | 2): string[] | undefined {
+  const choices = [[words.join(" ")]]
+  if (mostLines === 2) {
+    const splits = words.slice(1).map((_, index) => [words.slice(0, index + 1).join(" "), words.slice(index + 1).join(" ")])
+    const narrowest = splits.toSorted((a, b) => widestLineMeters(a) - widestLineMeters(b))[0]
+    if (narrowest !== undefined) choices.push(narrowest)
+  }
+  return choices.find((lines) => widestLineMeters(lines) <= widthMeters + 1e-9)
+}
+
+/**
+ * A shop's name as the lines of its sign, whole words in as few lines as fit widthMeters at the smallest letters that
+ * read, shortened as signs shorten them only when the full name does not fit. None for a name too long, with a
+ * character the letters lack, or with a word Huggle never shows.
+ */
+export function nameLines(name: string | undefined, widthMeters: number, mostLines: 1 | 2 = 2): string[] | undefined {
+  const lettered = name === undefined || UNCARING_WORDS.test(name) ? undefined : signLettering(name)
+  if (lettered === undefined || lettered === "") return undefined
+  const words = lettered.split(" ")
+  // A shortened word stays on the line of the word it ends: BLEECKER ST, never ST at the start of a line.
+  const shortened = words.reduce<string[]>((kept, word) => {
+    const short = SHORTENED.get(word)
+    const last = kept.at(-1)
+    return short === undefined || last === undefined ? [...kept, word] : [...kept.slice(0, -1), `${last} ${short}`]
+  }, [])
+  return linesThatFit(words, widthMeters, mostLines) ?? linesThatFit(shortened, widthMeters, mostLines)
+}
+
+/** How wide a shop's front is drawn: as usual, or wider up to the widest for a name that needs it, on one line where it can. */
+export function shopfrontWidthFor(name: string | undefined): number {
+  const lines = nameLines(name, SHOPFRONT_WIDTH.widest - 2 * SIGN_MARGIN_METERS)
+  return lines === undefined ? SHOPFRONT_WIDTH.most : Math.max(SHOPFRONT_WIDTH.most, widestLineMeters(lines) + 2 * SIGN_MARGIN_METERS)
+}
+
+/** How tall a ground floor a shopfront along this stretch needs: taller when its name takes two lines. */
+export function shopfrontFloorFor(along: readonly [number, number], name: string | undefined): number {
+  const lines = nameLines(name, along[1] - along[0] - 2 * SIGN_MARGIN_METERS)
+  return (lines?.length ?? 1) > 1 ? SHOPFRONT_FLOOR_METERS.twoLines : SHOPFRONT_FLOOR_METERS.oneLine
+}
+
+/**
+ * The glass, door, sign board, striped awning and sidewalk props of one shopfront on a ground floor floorTop tall, its
+ * sign the shop's name where it fits and its kind's word where it does not. A ground floor tall enough for two lines
+ * gets the taller board.
+ */
+export function shopfrontParts(
+  frame: WallFrame,
+  along: readonly [number, number],
+  floorTop: number,
+  look: ShopfrontStyle,
+  name: string | undefined
+): ShopfrontParts {
   const [start, end] = along
-  const boardBottom = floorTop - BOARD_METERS - 0.1
-  const doorTop = Math.min(2.7, boardBottom - 0.05)
+  const tall = floorTop - 0.15 - BOARD_METERS.twoLines >= DOOR_TOP_METERS - 1e-9
+  const boardBottom = floorTop - (tall ? BOARD_METERS.twoLines : BOARD_METERS.oneLine) - 0.1
+  const doorTop = Math.min(DOOR_TOP_METERS, boardBottom - 0.05)
   const doorStart = end - 0.2 - DOOR_WIDTH_METERS
   const blocks: WallBlock[] = [
     { frame, along: [start + 0.1, end - 0.1], height: [0, 0.45], out: [0, 0.1], tone: look.board },
@@ -195,11 +263,13 @@ export function shopfrontParts(frame: WallFrame, along: readonly [number, number
       })
     }
   }
+  const lines = nameLines(name, end - start - 2 * SIGN_MARGIN_METERS, tall ? 2 : 1)
   const sign: SignPlan = {
     frame,
-    along: [start + 0.15, end - 0.15],
+    along: [start + SIGN_MARGIN_METERS, end - SIGN_MARGIN_METERS],
     height: [boardBottom + 0.1, floorTop - 0.2],
     out: 0.24,
+    lines,
     kind: look.sign,
     tone: look.letters
   }

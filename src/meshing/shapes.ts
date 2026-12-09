@@ -1,5 +1,5 @@
 import earcut from "earcut"
-import { GLYPH_HEIGHT, GLYPH_WIDTH, GLYPHS } from "../art/font"
+import { columnsOf, GLYPH_HEIGHT, GLYPH_WIDTH, GLYPHS, LETTER_PIXEL_METERS, rowsOf } from "../art/font"
 import type { Model } from "../art/models"
 import type { ToneName } from "../art/tones"
 import { wallFrames } from "../decor/ground"
@@ -10,9 +10,6 @@ import type { TriangleBuilder, Vec3 } from "./triangles"
 
 const UP: Vec3 = [0, 1, 0]
 const JOINT_SIDES = 8
-/** Letters smaller than this per font pixel would blur into the board at street zoom, so the board stays blank. */
-const MIN_LETTER_PIXEL_METERS = 0.17
-const MAX_LETTER_PIXEL_METERS = 0.3
 
 /** A flat polygon with holes at height y, facing up. Rings are closed: the last point repeats the first. */
 export function addFlatPolygon(builder: TriangleBuilder, rings: readonly (readonly GroundPoint[])[], y: number, color: SurfaceColor): void {
@@ -108,29 +105,30 @@ export function addModel(
   }
 }
 
-/** A sign's word in pixel letters on its board, as large as fits; too small to read, and the board stays blank. */
-export function addSign(builder: TriangleBuilder, sign: SignPlan, word: string, color: SurfaceColor): void {
-  const letters = [...word.toUpperCase()]
+/** A sign's lines in pixel letters on its board, each centred, as large as all fit; too small to read, and the board stays blank. */
+export function addSign(builder: TriangleBuilder, sign: SignPlan, lines: readonly string[], color: SurfaceColor): void {
   const width = sign.along[1] - sign.along[0]
   const height = sign.height[1] - sign.height[0]
-  const columns = letters.length * (GLYPH_WIDTH + 1) - 1
-  const pixel = Math.min(MAX_LETTER_PIXEL_METERS, height / GLYPH_HEIGHT, width / columns)
-  if (pixel < MIN_LETTER_PIXEL_METERS || letters.length === 0) return
-  const left = sign.along[0] + (width - columns * pixel) / 2
-  const top = sign.height[1] - (height - GLYPH_HEIGHT * pixel) / 2
+  const columns = Math.max(...lines.map(columnsOf))
+  const rows = rowsOf(lines.length)
+  const pixel = Math.min(LETTER_PIXEL_METERS.most, height / rows, width / columns)
+  if (pixel < LETTER_PIXEL_METERS.least - 1e-9 || columns <= 0) return
+  const top = sign.height[1] - (height - rows * pixel) / 2
   const axes = wallAxes(sign.frame)
-  letters.forEach((letter, index) => {
-    const glyph = GLYPHS[letter]
-    if (glyph === undefined) return
-    glyph.forEach((row, rowIndex) => {
-      // Each run of lit pixels in a row is one panel.
-      for (const run of row.matchAll(/#+/g)) {
-        const start = left + (index * (GLYPH_WIDTH + 1) + run.index) * pixel
-        const v1 = top - rowIndex * pixel
-        addBox(builder, axes, [start, start + run[0].length * pixel], [v1 - pixel, v1], [sign.out, sign.out], color)
+  for (const [lineIndex, line] of lines.entries()) {
+    const left = sign.along[0] + (width - columnsOf(line) * pixel) / 2
+    const lineTop = top - (rowsOf(lineIndex + 1) - GLYPH_HEIGHT) * pixel
+    for (const [index, letter] of [...line].entries()) {
+      for (const [rowIndex, row] of (GLYPHS[letter] ?? []).entries()) {
+        // Each run of lit pixels in a row is one panel.
+        for (const run of row.matchAll(/#+/g)) {
+          const start = left + (index * (GLYPH_WIDTH + 1) + run.index) * pixel
+          const v1 = lineTop - rowIndex * pixel
+          addBox(builder, axes, [start, start + run[0].length * pixel], [v1 - pixel, v1], [sign.out, sign.out], color)
+        }
       }
-    })
-  })
+    }
+  }
 }
 
 /** A flat band widthMeters wide along a line at height y, with a round joint at every point so bends leave no gaps. */
