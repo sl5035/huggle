@@ -10,12 +10,15 @@ export function isInside([lon, lat]: Position, [west, south, east, north]: Bbox)
 
 /** The centre of a closed ring by area, or the mean of its points when it has no area. */
 export function ringCentroid(ring: readonly Position[]): Position {
+  // Measured from the first point: products of whole coordinates, such as 139.67 × 35.66, swamp a building's area.
+  const [originLon, originLat] = ring[0] ?? [0, 0]
   let twiceArea = 0
   let lon = 0
   let lat = 0
   for (let index = 0; index < ring.length - 1; index++) {
-    const [x0, y0] = ring[index] as Position
-    const [x1, y1] = ring[index + 1] as Position
+    const [lon0, lat0] = ring[index] as Position
+    const [lon1, lat1] = ring[index + 1] as Position
+    const [x0, y0, x1, y1] = [lon0 - originLon, lat0 - originLat, lon1 - originLon, lat1 - originLat]
     const cross = x0 * y1 - x1 * y0
     twiceArea += cross
     lon += (x0 + x1) * cross
@@ -25,7 +28,7 @@ export function ringCentroid(ring: readonly Position[]): Position {
     const points = ring.slice(0, -1)
     return [points.reduce((sum, [x]) => sum + x, 0) / points.length, points.reduce((sum, [, y]) => sum + y, 0) / points.length]
   }
-  return [lon / (3 * twiceArea), lat / (3 * twiceArea)]
+  return [originLon + lon / (3 * twiceArea), originLat + lat / (3 * twiceArea)]
 }
 
 /** Whether point lies inside a closed ring, by counting crossings of a ray to the east. */

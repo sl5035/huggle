@@ -21,10 +21,12 @@ export const NAMED_WEATHER: Readonly<Record<WeatherName, Readonly<Weather>>> = {
 }
 
 /**
- * The latest observations from the National Weather Service's station in Downtown Manhattan, 3 km south of the arch:
- * the nearest that reports the sky. A few are asked for, as the odd one reports nothing.
+ * The latest observations from one of the National Weather Service's stations, such as KJRB in Downtown Manhattan, 3 km
+ * south of the arch. A few are asked for, as the odd one reports nothing.
  */
-export const NEW_YORK_WEATHER_URL = "https://api.weather.gov/stations/KJRB/observations?limit=12"
+export function stationWeatherUrl(station: string): string {
+  return `https://api.weather.gov/stations/${station}/observations?limit=12`
+}
 
 /** An observation older than this says little about the sky now. */
 const STALE_MS = 3 * 3_600_000

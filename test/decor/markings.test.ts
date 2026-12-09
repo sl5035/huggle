@@ -3,7 +3,7 @@ import { planCity } from "../../src/decor/city"
 import { roadMarkings } from "../../src/decor/markings"
 import type { StreetLine } from "../../src/decor/network"
 import type { PaintPiece } from "../../src/decor/plan"
-import type { GroundPoint } from "../../src/geo/projection"
+import { type GroundPoint, WASHINGTON_SQUARE_ARCH } from "../../src/geo/projection"
 import { madeUpArea, road } from "./madeUpArea"
 
 const RESIDENTIAL = 5
@@ -139,7 +139,8 @@ describe("road markings in the city plan", () => {
           { x: -40, z: 0 },
           { x: -40, z: 40 }
         ])
-      ])
+      ]),
+      WASHINGTON_SQUARE_ARCH
     )
     expect(crosswalks(plan.paint)).toHaveLength(21)
     expect(crosswalks(plan.paint).every((stripe) => Math.abs(middleOf(stripe).x) < 10)).toBe(true)

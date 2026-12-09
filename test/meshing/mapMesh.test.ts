@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { WASHINGTON_SQUARE_ARCH } from "../../src/geo/projection"
 import { squashedHeight } from "../../src/decor/buildings"
 import { planCity } from "../../src/decor/city"
 import { SIGN_KINDS } from "../../src/decor/shopfronts"
@@ -23,7 +24,7 @@ const AREA = madeUpArea([
 ])
 
 describe("buildMapMesh", () => {
-  const mesh = buildMapMesh(AREA, planCity(AREA), SIGN_WORDS)
+  const mesh = buildMapMesh(AREA, planCity(AREA, WASHINGTON_SQUARE_ARCH), SIGN_WORDS, WASHINGTON_SQUARE_ARCH)
 
   it("puts the area's corners where the projection does", () => {
     expect(mesh.bounds.minX).toBeCloseTo(-100, 6)
@@ -86,11 +87,11 @@ describe("buildMapMesh", () => {
   })
 
   it("lights a lamp's head in its own colour all night, and not its post", () => {
-    const plan = planCity(AREA)
+    const plan = planCity(AREA, WASHINGTON_SQUARE_ARCH)
     const lampOnly = { ...plan, walls: [], roofs: [], blocks: [], signs: [], paint: [] }
     lampOnly.props = [{ model: "lamp", x: 0, y: 0, z: 30, front: { x: 0, z: -1 }, scale: 1 }]
     const glowsByHeight: number[] = []
-    for (const { positions, glows } of buildMapMesh(AREA, lampOnly, SIGN_WORDS).chunks) {
+    for (const { positions, glows } of buildMapMesh(AREA, lampOnly, SIGN_WORDS, WASHINGTON_SQUARE_ARCH).chunks) {
       for (let vertex = 0; vertex < glows.length; vertex++) {
         if ((glows[vertex] ?? 0) > 0) glowsByHeight.push(positions[vertex * 3 + 1] ?? 0, glows[vertex] ?? 0)
       }
@@ -130,13 +131,16 @@ describe("buildMapMesh", () => {
   })
 
   it("draws the same map in the same triangles and colours every time", () => {
-    const again = buildMapMesh(AREA, planCity(AREA), SIGN_WORDS)
+    const again = buildMapMesh(AREA, planCity(AREA, WASHINGTON_SQUARE_ARCH), SIGN_WORDS, WASHINGTON_SQUARE_ARCH)
     expect(again.chunks).toEqual(mesh.chunks)
   })
 
   it("writes the sign's word: a longer word draws more letters", () => {
     const count = (words: SignWords): number =>
-      buildMapMesh(AREA, planCity(AREA), words).chunks.reduce((sum, chunk) => sum + chunk.positions.length, 0)
+      buildMapMesh(AREA, planCity(AREA, WASHINGTON_SQUARE_ARCH), words, WASHINGTON_SQUARE_ARCH).chunks.reduce(
+        (sum, chunk) => sum + chunk.positions.length,
+        0
+      )
     expect(count({ ...SIGN_WORDS, cafe: "CAFE CAFE" })).toBeGreaterThan(count(SIGN_WORDS))
   })
 })

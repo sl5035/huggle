@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest"
 import { createDaylight, daylightAt, type SunPosition, sunAt } from "../../src/life/daylight"
+import { WASHINGTON_SQUARE_ARCH } from "../../src/geo/projection"
+import { PLACES } from "../../src/geo/places"
 
 // Sunrise and sunset in New York as almanacs give them, to the minute; the sun's centre is then 0.83° below the horizon.
 const HORIZON_DEGREES = -0.83
 const MINUTE_MS = 60_000
 
-const sunAtMs = (epochMs: number): SunPosition => sunAt(epochMs, { elevationDegrees: 0, azimuthDegrees: 0 })
+const sunAtMs = (epochMs: number): SunPosition => sunAt(epochMs, WASHINGTON_SQUARE_ARCH, { elevationDegrees: 0, azimuthDegrees: 0 })
 
 describe("sunAt", () => {
   it("rises and sets over Washington Square when the almanac says, in June and in December", () => {
@@ -38,8 +40,25 @@ describe("sunAt", () => {
   })
 })
 
+describe("sunAt elsewhere", () => {
+  it("stands over each place by its own longitude and latitude", () => {
+    const sunOver = (place: keyof typeof PLACES, epochMs: number): SunPosition =>
+      sunAt(epochMs, PLACES[place].origin, { elevationDegrees: 0, azimuthDegrees: 0 })
+    // Midday on the June solstice: Tokyo's sun stands 78° up in the south at 11:42 there, Lagos's 73° up in the north at 12:48.
+    const tokyo = sunOver("shimokitazawa", Date.UTC(2026, 5, 21, 2, 42))
+    expect(tokyo.elevationDegrees).toBeCloseTo(77.8, 0)
+    expect(tokyo.azimuthDegrees).toBeCloseTo(180, -1)
+    const lagos = sunOver("yaba", Date.UTC(2026, 5, 21, 11, 48))
+    expect(lagos.elevationDegrees).toBeCloseTo(73.1, 0)
+    expect(Math.min(lagos.azimuthDegrees, 360 - lagos.azimuthDegrees)).toBeLessThan(15)
+    // At that moment it is the middle of the night in New York.
+    expect(sunAtMs(Date.UTC(2026, 5, 21, 2, 42)).elevationDegrees).toBeLessThan(0)
+  })
+})
+
 describe("daylightAt", () => {
-  const at = (epochMs: number, hour: number): ReturnType<typeof createDaylight> => daylightAt(epochMs, hour, createDaylight())
+  const at = (epochMs: number, hour: number): ReturnType<typeof createDaylight> =>
+    daylightAt(epochMs, hour, WASHINGTON_SQUARE_ARCH, createDaylight())
 
   it("lights a June afternoon from high in the south, with no gold, no dark and no lit windows", () => {
     const noon = at(Date.UTC(2026, 5, 10, 17), 13)

@@ -1,13 +1,14 @@
 # Map data
 
-Where Huggle's map comes from, what each source asks of us, and the one format everything is turned into. `pnpm map:fetch` (`scripts/fetchMap.ts`) fetched the test area on 2026-12-08 into `data/washington-square.geojson`.
+Where Huggle's map comes from, what each source asks of us, and the one format everything is turned into. `pnpm map:fetch` (`scripts/fetchMap.ts`) fetched the test area on 2026-12-08 into `data/washington-square.geojson`, from OpenStreetMap and New York's own data. `pnpm place:fetch <place>` (`scripts/fetchPlace.ts`) builds a place from global data alone, which works anywhere on Earth: it fetched `west-village`, `shimokitazawa` and `yaba` the same day.
 
 ## Rules
 
 - **Fetched by scripts, never by the app.** A script run by hand fetches an area once, cleans it, checks it against the map format, and writes it to `data/`. The app only reads those files.
 - **One format, checked twice.** The script checks what it writes against the map format, and the app checks the file again when it reads it.
 - **No Google data,** and nothing made from it.
-- **Credit on screen.** "© OpenStreetMap contributors", linked to https://www.openstreetmap.org/copyright, whenever OpenStreetMap data is drawn.
+- **Credit on screen.** "© OpenStreetMap contributors", linked to https://www.openstreetmap.org/copyright, whenever OpenStreetMap data is drawn. A place built from global data shows "© OpenStreetMap contributors, Overture Maps Foundation" instead, linked to Overture's attribution page, which names every source, as Overture's own map does.
+- **Each file names its sources.** The `sources` of a map file list every source it holds, with the notice each asks for.
 
 ## The test area
 
@@ -25,6 +26,36 @@ Scene coordinates are metres from the middle of Washington Square Arch (`-73.997
 | NYC Open Data: 2015 Street Tree Census (`uvpi-gqnh`) | Not used: the Forestry points are kept more up to date. The older census has common names and health; 866 trees in the test area. | As above |
 
 Heights in feet are turned into metres (× 0.3048) by the fetch script, so the map format holds metres only.
+
+## Places from global data
+
+`src/geo/places.ts` lists the places with a map, each with its bounding box, its origin (where the camera starts, and the zero of its metres), its time zone and its weather station, if the National Weather Service has one. `?place=` picks one; Washington Square is the default.
+
+| Place | Bounding box (west, south, east, north) | Origin |
+|---|---|---|
+| `west-village` | The test area's | Washington Square Arch |
+| `shimokitazawa`, Tokyo | `139.6629, 35.6586, 139.6712, 35.6645` | The south exit's shopping street, `139.6675, 35.66062` |
+| `yaba`, Lagos | `3.3708, 6.5050, 3.3776, 6.5109` | `3.3742, 6.50795` |
+
+| Source | What we take | Licence and what it asks |
+|---|---|---|
+| OpenStreetMap, from the API as above | Everything the New York script takes from it, and trees mapped as points (`natural=tree`), with `species` or `genus` and the trunk from `circumference` | ODbL, as above |
+| Overture Maps, buildings theme, release `2026-11-18.0` | Heights (`height`, else `num_floors` × 3.2 m) for OpenStreetMap's buildings that have none; buildings OpenStreetMap lacks, traced from satellite images by Microsoft and Google and from other open sets | ODbL. Some of its sources ask for their own notice: Google Open Buildings and the East Asian buildings of Shi et al. are CC BY 4.0, Microsoft's footprints are ODbL, and USGS lidar heights are public domain |
+| Overture Maps, places theme, same release | Businesses: name, English name, category, how sure Overture is of them, whether they have closed | Each source its own: Meta, Microsoft, BrightQuery, Uberall, PinMeTo and DAC under CDLA Permissive 2.0, Foursquare under Apache 2.0 (its notice kept in the file and in `data/README.md`), AllThePlaces under CC0 |
+
+- **Read straight from Overture's public files** on Amazon S3 (`s3://overturemaps-us-west-2/release/…`), with DuckDB and no key: a minute or so per place, reading only the row groups whose boxes overlap the place.
+- **A source not checked stops the script.** `overtureCredits` in `scripts/overture.ts` holds the notice of each source met so far, from https://docs.overturemaps.org/attribution/, and refuses any other until its licence is read and its notice added.
+- **Heights nobody measured are estimated** (`scripts/heights.ts`): the median storeys of up to eight measured buildings within 150 m, when there are at least three, else storeys from the building's kind and footprint, a storey more or less by a roll seeded from its id, at 3.2 m a storey. The file says how many.
+- **Businesses only where OpenStreetMap has none:** one Overture is at least 60% sure of, not closed, whose category has a shopfront (cafés, restaurants, bars, shops, salons; not offices, schools or clinics), and with no OpenStreetMap place of the same name within 30 m. Their categories become the OpenStreetMap tags the shopfront rules read.
+- **A sign takes `name:en`** when the font cannot draw the name, so Japanese shops with an English name in either source show it.
+
+What the three files hold:
+
+| Place | Buildings | Heights estimated | Places (from Overture) | Roads and paths | Trees |
+|---|---|---|---|---|---|
+| `west-village` | 876 (2 traced) | 3 | 1,970 (716) | 215 | 467 |
+| `shimokitazawa` | 1,994 (65 traced) | 1,698 | 1,844 (1,237) | 268 | 2 |
+| `yaba` | 1,105 (200 traced) | 1,104 | 19 (14) | 72 | 0 |
 
 ## What the fetch script keeps
 
@@ -61,6 +92,7 @@ Checked on 2026-12-08 from the development machine.
 | `maps.mail.ru` Overpass | Timed out (504). |
 | `api.openstreetmap.org/api/0.6/map.json?bbox=…` | Works. Fine for a one-off download of a small area: the API's usage policy forbids heavy use, and its capabilities allow at most 0.25 square degrees per request. In a sample of 0.0015° × 0.001°, all 11 buildings carried a height or a level count. |
 | `data.cityofnewyork.us` (Socrata) | Works for all three datasets above. |
+| `s3://overturemaps-us-west-2` (Overture's public files) | Works with no key, read by DuckDB. |
 
 So the test area is fetched from the OpenStreetMap API in one or a few small requests. A larger area later should come from a regional extract (such as Geofabrik's New York file), downloaded once and cut locally, rather than from many API calls.
 

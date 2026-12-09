@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { fixedMoment, newYorkEpochMs, newYorkTime } from "../../src/life/newYorkTime"
+import { createLocalClock, fixedMoment } from "../../src/life/localTime"
 
-describe("newYorkTime", () => {
+const NEW_YORK = createLocalClock("America/New_York")
+const newYorkTime = NEW_YORK.timeAt
+const newYorkEpochMs = NEW_YORK.epochMsAt
+
+describe("timeAt", () => {
   it("reads the hour in New York, summer and winter, with minutes as a fraction", () => {
     expect(newYorkTime(Date.UTC(2026, 6, 1, 12, 30)).hour).toBeCloseTo(8.5, 9)
     expect(newYorkTime(Date.UTC(2026, 0, 15, 17, 45)).hour).toBeCloseTo(12.75, 9)
@@ -17,7 +21,7 @@ describe("newYorkTime", () => {
   })
 })
 
-describe("newYorkEpochMs", () => {
+describe("epochMsAt", () => {
   it("finds the moment of a New York date and hour, four hours behind London's clock in summer and five in winter", () => {
     expect(newYorkEpochMs({ year: 2026, month: 6, day: 10 }, 13)).toBe(Date.UTC(2026, 5, 10, 17))
     expect(newYorkEpochMs({ year: 2026, month: 12, day: 9 }, 13)).toBe(Date.UTC(2026, 11, 9, 18))
@@ -44,12 +48,28 @@ describe("fixedMoment", () => {
   const NOW_MS = Date.UTC(2026, 11, 9, 20, 20)
 
   it("is the live clock when neither a date nor an hour is fixed", () => {
-    expect(fixedMoment(undefined, undefined, NOW_MS)).toBeUndefined()
+    expect(fixedMoment(undefined, undefined, NOW_MS, NEW_YORK)).toBeUndefined()
   })
 
   it("fixes a date and an hour, taking whichever is missing from now in New York", () => {
-    expect(fixedMoment({ year: 2026, month: 6, day: 10 }, 13, NOW_MS)).toBe(Date.UTC(2026, 5, 10, 17))
-    expect(fixedMoment(undefined, 13, NOW_MS)).toBe(Date.UTC(2026, 11, 9, 18))
-    expect(fixedMoment({ year: 2026, month: 6, day: 13 }, undefined, NOW_MS)).toBe(Date.UTC(2026, 5, 13, 19, 20))
+    expect(fixedMoment({ year: 2026, month: 6, day: 10 }, 13, NOW_MS, NEW_YORK)).toBe(Date.UTC(2026, 5, 10, 17))
+    expect(fixedMoment(undefined, 13, NOW_MS, NEW_YORK)).toBe(Date.UTC(2026, 11, 9, 18))
+    expect(fixedMoment({ year: 2026, month: 6, day: 13 }, undefined, NOW_MS, NEW_YORK)).toBe(Date.UTC(2026, 5, 13, 19, 20))
+  })
+})
+
+describe("clocks elsewhere", () => {
+  it("reads and sets Tokyo's clock, nine hours ahead of London's all year", () => {
+    const tokyo = createLocalClock("Asia/Tokyo")
+    expect(tokyo.timeAt(Date.UTC(2026, 5, 10, 4))).toEqual({ year: 2026, month: 6, day: 10, hour: 13, weekend: false })
+    expect(tokyo.epochMsAt({ year: 2026, month: 12, day: 9 }, 13)).toBe(Date.UTC(2026, 11, 9, 4))
+    // Saturday 1 August 2026 at 20:00 in London is already Sunday morning in Tokyo.
+    expect(tokyo.timeAt(Date.UTC(2026, 7, 1, 20, 30))).toEqual({ year: 2026, month: 8, day: 2, hour: 5.5, weekend: true })
+  })
+
+  it("reads and sets Lagos's clock, an hour ahead of London's in winter", () => {
+    const lagos = createLocalClock("Africa/Lagos")
+    expect(lagos.epochMsAt({ year: 2026, month: 1, day: 15 }, 0.25)).toBe(Date.UTC(2026, 0, 14, 23, 15))
+    expect(lagos.timeAt(Date.UTC(2026, 0, 14, 23, 15)).day).toBe(15)
   })
 })

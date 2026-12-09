@@ -37,7 +37,7 @@ const [osmJson, footprintsJson, treesJson] = await Promise.all([
 ])
 
 const facts = parseBuildingFacts(footprintsJson, new Date().getFullYear())
-const { features, skippedRelations } = osmToFeatures(parseOsm(osmJson), BBOX, facts)
+const { features, skippedRelations } = osmToFeatures(parseOsm(osmJson), BBOX, (_id, tags) => facts.get(tags["nycdoitt:bin"] ?? ""))
 const area: MapArea = MAP_AREA_SCHEMA.parse({
   type: "FeatureCollection",
   area: {

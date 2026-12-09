@@ -1,10 +1,10 @@
 import { z } from "zod"
-import type { CalendarDate } from "./newYorkTime"
+import type { CalendarDate } from "./localTime"
 import { WEATHER_NAMES, type WeatherName } from "./weather"
 
 /**
  * How the life of the streets runs: still holds time where it starts, hour and date fix the moment, empty leaves it out,
- * and weather fixes the weather instead of asking for New York's.
+ * and weather fixes the weather instead of asking for the real one.
  */
 export interface LifeSettings {
   still: boolean
@@ -32,7 +32,7 @@ const WEATHER = z.enum(WEATHER_NAMES)
 
 /**
  * The settings in a page's query string: `?still` for a frame that never moves, `?hour=17.5` and `?date=2026-06-10` for
- * a fixed moment in New York, `?empty` for the map alone, which tests read for colours that only the map has, and
+ * a fixed moment on the clocks where the map is, `?empty` for the map alone, which tests read for colours that only the map has, and
  * `?weather=rain` for a fixed weather.
  */
 export function parseLifeSettings(search: string): LifeSettings {
@@ -40,17 +40,17 @@ export function parseLifeSettings(search: string): LifeSettings {
   const hour = query.get("hour")
   const parsedHour = hour === null ? undefined : HOUR.safeParse(hour)
   if (parsedHour !== undefined && !parsedHour.success) {
-    console.warn(`hour = ${hour} is outside [0, 24): the hour in New York is used instead`)
+    console.warn(`hour = ${hour} is outside [0, 24): the local hour is used instead`)
   }
   const date = query.get("date")
   const parsedDate = date === null ? undefined : DATE.safeParse(date)
   if (parsedDate !== undefined && !parsedDate.success) {
-    console.warn(`date = ${date} is not a day written as YYYY-MM-DD: the day in New York is used instead`)
+    console.warn(`date = ${date} is not a day written as YYYY-MM-DD: the local day is used instead`)
   }
   const weather = query.get("weather")
   const parsedWeather = weather === null ? undefined : WEATHER.safeParse(weather)
   if (parsedWeather !== undefined && !parsedWeather.success) {
-    console.warn(`weather = ${weather} is not one of ${WEATHER_NAMES.join(", ")}: the weather in New York is used instead`)
+    console.warn(`weather = ${weather} is not one of ${WEATHER_NAMES.join(", ")}: the real weather is used instead`)
   }
   return {
     still: query.has("still"),

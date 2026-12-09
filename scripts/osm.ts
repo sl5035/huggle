@@ -20,7 +20,7 @@ const OSM_RESPONSE_SCHEMA = z.object({
 
 export type OsmElement = z.infer<typeof OSM_RESPONSE_SCHEMA>["elements"][number]
 
-/** What NYC's building footprints know about one building, found by its BIN. */
+/** What another source knows about one building: NYC's footprints, found by its BIN, or Overture, by its id. */
 export interface BuildingFacts {
   heightMeters?: number
   yearBuilt?: number
@@ -34,6 +34,7 @@ export function parseOsm(json: unknown): OsmElement[] {
 // Only the tags that decoration, roads and credits read: the rest would only make the file larger.
 const KEPT_TAGS = new Set([
   "name",
+  "name:en",
   "building",
   "building:levels",
   "height",
@@ -140,6 +141,8 @@ function isDrawnRoad(tags: Readonly<Record<string, string>>): boolean {
 
 export interface OsmConversion {
   features: MapFeature[]
+  /** The buildings no source gave a height or levels, drawn at a default height until something better is known. */
+  guessedHeights: string[]
   /** Relations left out because a member way is missing or does not close on itself. */
   skippedRelations: number
 }
@@ -147,9 +150,13 @@ export interface OsmConversion {
 /**
  * Turns the elements of an OpenStreetMap `map` response into map features inside bbox. Buildings are kept whole
  * when their centre is inside; roads and areas are cut at the edge. Building heights come from OpenStreetMap
- * first, then NYC's footprints, then the number of levels.
+ * first, then the facts another source has for the building, then the number of levels.
  */
-export function osmToFeatures(elements: readonly OsmElement[], bbox: Bbox, factsByBin: ReadonlyMap<string, BuildingFacts>): OsmConversion {
+export function osmToFeatures(
+  elements: readonly OsmElement[],
+  bbox: Bbox,
+  factsFor: (id: string, tags: Readonly<Record<string, string>>) => BuildingFacts | undefined
+): OsmConversion {
   const nodes = new Map<number, Position>()
   const ways = new Map<number, Position[]>()
   for (const element of elements) {
@@ -162,6 +169,7 @@ export function osmToFeatures(elements: readonly OsmElement[], bbox: Bbox, facts
   }
 
   const features: MapFeature[] = []
+  const guessedHeights: string[] = []
   let skippedRelations = 0
 
   const addPolygonFeature = (id: string, polygon: Position[][], tags: Readonly<Record<string, string>>): void => {
@@ -169,12 +177,14 @@ export function osmToFeatures(elements: readonly OsmElement[], bbox: Bbox, facts
     if (outer === undefined) return
     if (tags["building"] !== undefined && tags["building"] !== "no") {
       if (!isInside(ringCentroid(outer), bbox)) return
-      const facts = factsByBin.get(tags["nycdoitt:bin"] ?? "") ?? {}
+      const facts = factsFor(id, tags) ?? {}
       const levels = Number.parseFloat(tags["building:levels"] ?? "")
-      const heightMeters =
+      const known =
         parseHeightMeters(tags["height"]) ??
         facts.heightMeters ??
-        (Number.isFinite(levels) && levels > 0 ? levels * METERS_PER_LEVEL : DEFAULT_HEIGHT_METERS)
+        (Number.isFinite(levels) && levels > 0 ? levels * METERS_PER_LEVEL : undefined)
+      if (known === undefined) guessedHeights.push(id)
+      const heightMeters = known ?? DEFAULT_HEIGHT_METERS
       features.push({
         type: "Feature",
         geometry: { type: "Polygon", coordinates: polygon },
@@ -255,5 +265,27 @@ export function osmToFeatures(elements: readonly OsmElement[], bbox: Bbox, facts
       })
     }
   }
-  return { features, skippedRelations }
+  return { features, guessedHeights, skippedRelations }
+}
+
+/** The trees OpenStreetMap stands inside bbox, with the species and trunk it gives: where a city has no records of its own. */
+export function osmTrees(elements: readonly OsmElement[], bbox: Bbox): MapFeature[] {
+  const trees: MapFeature[] = []
+  for (const element of elements) {
+    if (element.type !== "node" || element.tags?.["natural"] !== "tree" || !isInside([element.lon, element.lat], bbox)) continue
+    const species = element.tags["species"] ?? element.tags["genus"]
+    // Circumference is tagged in metres around the trunk at chest height.
+    const circumferenceMeters = Number.parseFloat(element.tags["circumference"] ?? "")
+    trees.push({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: rounded([element.lon, element.lat]) },
+      properties: {
+        kind: "tree",
+        id: `node/${element.id}`,
+        ...(species === undefined ? {} : { species }),
+        ...(circumferenceMeters > 0 ? { trunkDiameterCm: Math.round((circumferenceMeters / Math.PI) * 100) } : {})
+      }
+    })
+  }
+  return trees
 }

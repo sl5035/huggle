@@ -12,7 +12,8 @@ This page may name steps by number; code comments, commits and pull requests nev
 | 1. Pixel renderer on real blocks | Done 2026-12-08 |
 | 2. Warmth | Done 2026-12-08 |
 | 3. Life layer | Done 2026-12-08 |
-| 4. Zoom levels | Next |
+| The world from global data | Three-place trial done 2026-12-08; a map that streams in tiles is next |
+| 4. Zoom levels | After the streaming map |
 | 5. Friends and the huggle | |
 | 6. Time of day and weather | Built, ahead of steps 4 and 5 at the owner's request |
 | 7. Couples and trust (proposed) | Waiting on the owner |
@@ -117,6 +118,30 @@ Open:
 
 - The lights are about two art pixels at street zoom, easy to miss.
 - At the farthest zoom the whole map is alive and some avenues queue for a while; cars stuck out of view leave after a minute.
+
+## The world from global data
+
+The owner decided on 2026-12-08 that Huggle must reach every city, a whole map of the world like Google's but in 3D pixel art, and that well-mapped cities may look rich while thinly mapped ones look plainer, filled in by rules. Google's photorealistic 3D tiles are ruled out: their terms forbid anything derived from them, by hand or by machine, and any use offline. So the world comes from open data that covers it: OpenStreetMap, and Overture Maps' buildings and businesses, which add outlines traced from satellite images, heights and businesses where OpenStreetMap has none. New York's own data, and later street photos, stay regional extras laid over it.
+
+The order: a trial of three places from global data alone; then a map that streams in tiles as the camera moves, so any place can be opened; then the zoom levels.
+
+Built for the trial:
+
+- `pnpm place:fetch <place>` builds a place from the OpenStreetMap API and Overture's public files into `data/<place>.geojson`. Overture gives heights where OpenStreetMap has none; a height no source measured is estimated from the measured buildings around it, or from the building's kind and footprint. Overture's businesses fill in where OpenStreetMap has none, if Overture is sure of them and they have a shopfront. Each file credits exactly the sources it holds, and a source whose licence has not been checked stops the script.
+- A sign takes the shop's English name when the font cannot draw its own.
+- `?place=` picks the map: `washington-square`, the default, from New York's own data; `west-village`, the same blocks from global data alone; `shimokitazawa` in Tokyo; `yaba` in Lagos. Each place has its own origin, time zone and sun. The weather is read only where the National Weather Service has a station, so elsewhere it stays clear unless `?weather=` sets it. A place from global data credits "© OpenStreetMap contributors, Overture Maps Foundation".
+- Fixed on the way: the middle of a footprint was worked out from sums of raw longitudes, which lost precision: 8 m off in New York and up to 44 m in Tokyo. `washington-square.geojson` was fetched before the fix and is not yet fetched again.
+
+Checked on an Apple M5 Pro in Chrome, on mains power: over two runs, panning for 10 s ran at 59.9 fps at street zoom in the West Village from global data, 59.9 to 60.0 in Shimokitazawa at street zoom and at the farthest, and 60.0 in Yaba; Washington Square ran at 59.9 to 60.0 at street zoom and at the farthest. No run dropped more than one frame. No view of the three places has a grey pixel, and in each the darkest 2% of the map alone lean purple. Lit ground fills at least 15% of the street view in the West Village and Yaba, and 3% in Shimokitazawa.
+
+What the trial showed:
+
+- **The West Village from global data is nearly the map made with New York's own.** OpenStreetMap has a height for almost every building and maps 467 street trees, against 1,319 in the city's records. Overture adds 716 businesses OpenStreetMap lacks.
+- **Shimokitazawa is mapped in depth but drawn too close.** Its 1,994 buildings and 1,844 places are twice the West Village's, yet only 296 heights were measured: the rest are estimated. Its lanes are 4 to 6 m between fronts of three storeys, so at street zoom the roofs cover all but 5% of the ground, and a friend in a lane would be found only by the glow. Of 1,773 shops, 559 have a name in Latin letters and 233 an English one; the rest show their kind's word.
+- **Yaba is mapped thinly.** 72 roads, no trees, and 14 businesses with a shopfront: most of the 72 that Overture is sure of are schools, churches, offices and services, which have none. Almost every height is estimated. It reads as a town of streets and blocks, plainer than the others.
+- **Everywhere looks like New York.** The facades, roofs and props are New York's: brownstones, brick walk-ups with fire escapes, water towers.
+
+Open: a rule for narrow lanes, standing fronts further back or lowering them where streets are narrow; facades, roofs and props by region; signs for schools, churches, offices and services; shop colours without street photos.
 
 ## 4. Zoom levels
 

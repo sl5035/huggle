@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { WASHINGTON_SQUARE_ARCH } from "../../src/geo/projection"
 import { squashedHeight } from "../../src/decor/buildings"
 import { planCity } from "../../src/decor/city"
 import type { WallFrame } from "../../src/decor/plan"
@@ -22,7 +23,7 @@ const AREA = madeUpArea([
   place("node/41", { x: 40, z: 6 }, { emergency: "fire_hydrant" }),
   place("node/42", { x: -40, z: 7 }, { railway: "subway_entrance" })
 ])
-const PLAN = planCity(AREA)
+const PLAN = planCity(AREA, WASHINGTON_SQUARE_ARCH)
 const TALL = squashedHeight(20)
 const LOW = squashedHeight(10)
 
@@ -96,11 +97,29 @@ describe("planCity", () => {
         ]),
         building("way/10", rectangle(0, -20, 30, -8), 20),
         place("node/20", { x: 15, z: -10 }, { amenity: "restaurant", name: "Rockmeisha Izakaya" })
-      ])
+      ]),
+      WASHINGTON_SQUARE_ARCH
     )
     const sign = plan.signs[0]
     expect(sign?.lines).toEqual(["ROCKMEISHA", "IZAKAYA"])
     expect((sign?.along[1] ?? 0) - (sign?.along[0] ?? 0)).toBeGreaterThan(SHOPFRONT_WIDTH.most - 0.3)
+  })
+
+  it("letters a sign with the shop's English name where its own is in letters the sign cannot draw", () => {
+    const shop = (tags: Record<string, string>): readonly string[] | undefined =>
+      planCity(
+        madeUpArea([
+          road("way/1", "residential", [
+            { x: -90, z: 0 },
+            { x: 90, z: 0 }
+          ]),
+          building("way/10", rectangle(0, -20, 30, -8), 20),
+          place("node/20", { x: 15, z: -10 }, { amenity: "bar", ...tags })
+        ]),
+        WASHINGTON_SQUARE_ARCH
+      ).signs[0]?.lines
+    expect(shop({ name: "酒場たいよう", "name:en": "Sakaba Taiyo" })).toEqual(["SAKABA TAIYO"])
+    expect(shop({ name: "酒場たいよう" })).toBeUndefined()
   })
 
   it("puts out the cafe's tables on the sidewalk, and nothing for a school", () => {
@@ -158,11 +177,14 @@ describe("planCity", () => {
   })
 
   it("plans the same city from the same map every time", () => {
-    expect(planCity(AREA)).toEqual(PLAN)
+    expect(planCity(AREA, WASHINGTON_SQUARE_ARCH)).toEqual(PLAN)
   })
 
   it("draws a triumphal arch as stone blocks, with no walls or roof of its own", () => {
-    const plan = planCity(madeUpArea([building("way/50", rectangle(-9, -2, 9, 2), 20.5, { building: "triumphal_arch" })]))
+    const plan = planCity(
+      madeUpArea([building("way/50", rectangle(-9, -2, 9, 2), 20.5, { building: "triumphal_arch" })]),
+      WASHINGTON_SQUARE_ARCH
+    )
     expect(plan.walls).toHaveLength(0)
     expect(plan.roofs).toHaveLength(0)
     expect(plan.blocks.length).toBeGreaterThan(0)

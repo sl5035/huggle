@@ -102,4 +102,19 @@ describe("ringCentroid and pointInRing", () => {
     expect(pointInRing([3, 3], SQUARE)).toBe(true)
     expect(pointInRing([5, 3], SQUARE)).toBe(false)
   })
+
+  it("finds the middle of a building-sized ring far from longitude 0, where sums of whole coordinates lose its area", () => {
+    // A square about 9 m across in Tokyo: 0.0001° of longitude and 0.00008° of latitude.
+    const [west, south] = [139.6671, 35.6616]
+    const ring: Position[] = [
+      [west, south],
+      [west + 0.0001, south],
+      [west + 0.0001, south + 0.00008],
+      [west, south + 0.00008],
+      [west, south]
+    ]
+    const [lon, lat] = ringCentroid(ring)
+    expect(lon).toBeCloseTo(west + 0.00005, 9)
+    expect(lat).toBeCloseTo(south + 0.00004, 9)
+  })
 })

@@ -4,7 +4,7 @@ import { NIGHT_LIGHTS, TONES, type ToneName } from "../art/tones"
 import type { CityPlan } from "../decor/plan"
 import type { SignKind } from "../decor/shopfronts"
 import { isPath, roadWidth } from "../decor/street"
-import { createProjection, type GroundPoint, WASHINGTON_SQUARE_ARCH } from "../geo/projection"
+import { createProjection, type GroundPoint, type LonLat } from "../geo/projection"
 import type { MapArea } from "../map/schema"
 import { createRandom } from "../platform/random"
 import { LAMP_GLOW, linearColor, type SurfaceColor, windowGlow } from "./color"
@@ -48,9 +48,12 @@ const COLORS = {
   water: linearColor(PALETTE.water)
 }
 
-/** Every feature of an area, decorated by its plan, as flat-shaded triangles on a plate of ground slightly larger than the area. */
-export function buildMapMesh(area: MapArea, plan: CityPlan, signWords: SignWords): MapMesh {
-  const projection = createProjection(WASHINGTON_SQUARE_ARCH)
+/**
+ * Every feature of an area, decorated by its plan, as flat-shaded triangles on a plate of ground slightly larger than the
+ * area, in metres from origin.
+ */
+export function buildMapMesh(area: MapArea, plan: CityPlan, signWords: SignWords, origin: LonLat): MapMesh {
+  const projection = createProjection(origin)
   const toGround = ([lon, lat]: readonly [number, number]): GroundPoint => projection.toGround({ lon, lat })
   const [west, south, east, north] = area.area.bbox
   const southWest = toGround([west, south])
