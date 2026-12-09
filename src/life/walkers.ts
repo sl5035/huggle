@@ -13,7 +13,7 @@ import { createSample, headingOf, nearestOnTrack, sampleTrack, toTrack, type Tra
 /** How people walk, in metres and seconds. */
 export const WALKING = {
   /** People per metre of sidewalk or path at the busiest hour. */
-  perMeter: 1 / 6,
+  perMeter: 1 / 4,
   most: 900,
   speed: [1.15, 1.65],
   strideMeters: 1.6,

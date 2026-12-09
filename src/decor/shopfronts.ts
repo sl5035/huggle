@@ -1,9 +1,11 @@
 import { columnsOf, LETTER_PIXEL_METERS, signLettering } from "../art/font"
+import { LIGHT_LOOKS, neonLight } from "../art/lights"
 import type { ModelName } from "../art/models"
-import type { ToneName } from "../art/tones"
+import type { NeonTone, ToneName } from "../art/tones"
 import { UNCARING_WORDS } from "../art/words"
 import { onWall } from "./ground"
-import type { Doorway, PropPlacement, SignPlan, WallBlock, WallFrame } from "./plan"
+import { wallLight } from "./lights"
+import type { Doorway, LightPlan, PropPlacement, SignPlan, WallBlock, WallFrame } from "./plan"
 
 /** What a sign can say. The words themselves are user-facing text, kept with the rest of it and handed to the meshing. */
 export const SIGN_KINDS = [
@@ -58,6 +60,36 @@ export interface ShopfrontStyle {
   board: ToneName
   letters: ToneName
   outside: readonly ModelName[]
+}
+
+/** The neon a shop burns after dark where people eat, drink and go out at night: a kind not here lights its own sign. */
+export const SIGN_NEON: Readonly<Partial<Record<SignKind, NeonTone>>> = {
+  cafe: "neonAmber",
+  gelato: "neonPink",
+  pizza: "neonRed",
+  pasta: "neonGreen",
+  sushi: "neonCyan",
+  noodles: "neonRed",
+  tacos: "neonGreen",
+  burgers: "neonRed",
+  curry: "neonAmber",
+  bistro: "neonAmber",
+  thai: "neonGreen",
+  diner: "neonCyan",
+  eats: "neonAmber",
+  bar: "neonPink",
+  pub: "neonGreen",
+  snacks: "neonRed",
+  bodega: "neonAmber",
+  wine: "neonViolet",
+  records: "neonViolet",
+  games: "neonCyan",
+  salon: "neonPink",
+  pharmacy: "neonGreen",
+  cleaners: "neonCyan",
+  gym: "neonCyan",
+  theater: "neonAmber",
+  hotel: "neonCyan"
 }
 
 /** A rule matches when every tag it names has that value; "*" takes any value. */
@@ -169,12 +201,17 @@ const AWNING_STEP = { out: 0.45, drop: 0.2 }
 const AWNING_STRIPE_METERS = 0.42
 const DOOR_WIDTH_METERS = 1.1
 const OUTSIDE_METERS = 1.9
+/** The window's light falls on the sidewalk from this far out from the glass, below a person's shoulder. */
+const WINDOW_LIGHT = { out: 1.6, height: 1.2 }
+/** A neon tube runs along the top of the sign board, about an art pixel thick, and lights the wall from this far out. */
+const NEON_TUBE = { thick: 0.16, out: 0.34, lightOut: 0.9 }
 
 export interface ShopfrontParts {
   blocks: WallBlock[]
   sign: SignPlan
   props: PropPlacement[]
   door: Doorway
+  lights: LightPlan[]
 }
 
 function widestLineMeters(lines: readonly string[]): number {
@@ -244,14 +281,33 @@ export function shopfrontParts(
   const boardBottom = floorTop - (tall ? BOARD_METERS.twoLines : BOARD_METERS.oneLine) - 0.1
   const doorTop = Math.min(DOOR_TOP_METERS, boardBottom - 0.05)
   const doorStart = end - 0.2 - DOOR_WIDTH_METERS
+  // After dark a sign of dark letters is lit from within, and one of light letters shines by them, in neon where it has it.
+  const neon = SIGN_NEON[look.sign]
+  const lightbox = look.letters === "letterDeep"
   const blocks: WallBlock[] = [
     { frame, along: [start + 0.1, end - 0.1], height: [0, 0.45], out: [0, 0.1], tone: look.board },
     { frame, along: [start + 0.15, doorStart - 0.1], height: [0.35, doorTop + 0.1], out: [0.02, 0.02], tone: look.board },
     { frame, along: [start + 0.25, doorStart - 0.2], height: [0.45, doorTop], out: [0.04, 0.04], tone: "glassShop" },
     { frame, along: [doorStart - 0.1, end - 0.1], height: [0, doorTop + 0.1], out: [0.02, 0.02], tone: look.board },
     { frame, along: [doorStart, end - 0.2], height: [0, doorTop], out: [0.04, 0.04], tone: "door" },
-    { frame, along: [start, end], height: [boardBottom, floorTop - 0.1], out: [0, 0.22], tone: look.board }
+    {
+      frame,
+      along: [start, end],
+      height: [boardBottom, floorTop - 0.1],
+      out: [0, 0.22],
+      tone: look.board,
+      lit: lightbox ? "neonCream" : undefined
+    }
   ]
+  if (neon !== undefined) {
+    blocks.push({
+      frame,
+      along: [start, end],
+      height: [floorTop - NEON_TUBE.thick, floorTop],
+      out: [0, NEON_TUBE.out],
+      tone: neon
+    })
+  }
   // The awning hangs under the board in steps, each further out and lower, striped across its width.
   const stripes = Math.max(1, Math.round((end - start) / AWNING_STRIPE_METERS))
   const stripeWidth = (end - start) / stripes
@@ -276,12 +332,15 @@ export function shopfrontParts(
     out: 0.24,
     lines,
     kind: look.sign,
-    tone: look.letters
+    tone: look.letters,
+    lit: lightbox ? undefined : (neon ?? "neonCream")
   }
   const props = look.outside.map((model, index) => {
     const point = onWall(frame, start + ((index + 1) * (end - start)) / (look.outside.length + 1), OUTSIDE_METERS)
     return { model, x: point.x, y: 0, z: point.z, front: frame.outward, scale: 1 }
   })
   const door = { point: onWall(frame, end - 0.2 - DOOR_WIDTH_METERS / 2, 0.6), outward: frame.outward, shop: true }
-  return { blocks, sign, props, door }
+  const lights = [wallLight(frame, (start + doorStart) / 2, WINDOW_LIGHT.height, WINDOW_LIGHT.out, LIGHT_LOOKS.shopWindow)]
+  if (neon !== undefined) lights.push(wallLight(frame, (start + end) / 2, floorTop, NEON_TUBE.lightOut, neonLight(neon)))
+  return { blocks, sign, props, door, lights }
 }

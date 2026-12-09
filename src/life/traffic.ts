@@ -12,7 +12,7 @@ import { createSample, headingOf, sampleTrack, toTrack, type Track } from "./tra
 /** How cars drive, in metres and seconds: a gentle version of the intelligent driver model. */
 export const DRIVING = {
   /** Cars per metre of lane at the busiest hour. */
-  perMeter: 1 / 22,
+  perMeter: 1 / 16,
   most: 300,
   speed: [8, 11],
   turnSpeed: 4.5,

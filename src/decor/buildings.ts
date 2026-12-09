@@ -1,10 +1,12 @@
+import { LIGHT_LOOKS, neonLight } from "../art/lights"
 import type { ModelName } from "../art/models"
-import type { ToneName } from "../art/tones"
+import type { NeonTone, ToneName } from "../art/tones"
 import type { PlaceRegion } from "../geo/places"
 import type { GroundPoint } from "../geo/projection"
 import type { Random } from "../platform/random"
 import { distanceToRings, extentOf, onWall, pointInRings } from "./ground"
-import type { Doorway, PropPlacement, Stoop, WallBlock, WallFrame } from "./plan"
+import { wallLight } from "./lights"
+import type { Doorway, LightPlan, PropPlacement, Stoop, WallBlock, WallFrame } from "./plan"
 
 // Tall buildings are squashed more than short ones: charm over accuracy, and towers stop hiding the streets.
 const SQUASH_METERS = 22
@@ -14,6 +16,8 @@ const PARAPET_METERS = 0.5
 const MIN_STOREY_METERS = 1.7
 const STOOP_STEPS = 4
 const STOOP_STEP_METERS = 0.45
+/** Most front doors have a lamp over them: a box this far above the door, lighting the step from this far out. */
+const DOOR_LAMP = { share: 0.8, above: 0.3, tall: 0.25, halfWidth: 0.14, out: 0.24, lightOut: 0.8 }
 
 /** How tall a building is drawn: close to true when low, much shorter when tall. */
 export function squashedHeight(heightMeters: number): number {
@@ -76,9 +80,24 @@ interface StyleRules {
   projectingSign: boolean
   /** The colours of a pitched roof, where the building is low and its outline nearly a rectangle, and how often it is hipped. */
   pitched: { tones: readonly ToneName[]; hipShare: number } | undefined
+  /** The colours of a flat roof: tar and gravel, clay tile, silver paint, moss. */
+  roofs: readonly ToneName[]
 }
 
-const NEW_YORK = { balconies: "none", grilles: false, projectingSign: false, pitched: undefined } as const
+const TAR_ROOFS: readonly ToneName[] = [
+  "roof",
+  "roof",
+  "roof",
+  "roofWarm",
+  "roofWarm",
+  "roofClay",
+  "roofSilver",
+  "roofSilver",
+  "roofMoss",
+  "roof"
+]
+const CONCRETE_ROOFS: readonly ToneName[] = ["roof", "roof", "roofSilver", "roofSilver", "roofMoss", "roofWarm"]
+const NEW_YORK = { balconies: "none", grilles: false, projectingSign: false, pitched: undefined, roofs: TAR_ROOFS } as const
 const PASTEL_WALLS: readonly ToneName[] = ["wallCream", "wallMint", "wallPink", "wallLemon", "wallSalmon", "wallModern", "wallBuff"]
 const TIN_ROOFS: readonly ToneName[] = ["roofTinRust", "roofTinRust", "roofTinRed", "roofTinBlue", "metal"]
 
@@ -129,7 +148,8 @@ const STYLE_RULES: Readonly<Record<FacadeStyle, StyleRules>> = {
     balconies: "firstFloor",
     grilles: false,
     projectingSign: false,
-    pitched: { tones: ["roofSlate", "roofSlate", "roofTileBrown", "roofTinBlue"], hipShare: 0.3 }
+    pitched: { tones: ["roofSlate", "roofSlate", "roofTileBrown", "roofTinBlue"], hipShare: 0.3 },
+    roofs: CONCRETE_ROOFS
   },
   mansion: {
     walls: ["wallCream", "wallStone", "wallBuff", "wallPink", "wallCream"],
@@ -141,7 +161,8 @@ const STYLE_RULES: Readonly<Record<FacadeStyle, StyleRules>> = {
     balconies: "everyFloor",
     grilles: false,
     projectingSign: false,
-    pitched: undefined
+    pitched: undefined,
+    roofs: CONCRETE_ROOFS
   },
   shophouse: {
     walls: ["wallStone", "wallCream", "wallBuff", "wallPink", "wallModern", "wallMint"],
@@ -153,7 +174,8 @@ const STYLE_RULES: Readonly<Record<FacadeStyle, StyleRules>> = {
     balconies: "none",
     grilles: false,
     projectingSign: true,
-    pitched: undefined
+    pitched: undefined,
+    roofs: CONCRETE_ROOFS
   },
   bungalow: {
     walls: PASTEL_WALLS,
@@ -165,7 +187,8 @@ const STYLE_RULES: Readonly<Record<FacadeStyle, StyleRules>> = {
     balconies: "none",
     grilles: true,
     projectingSign: false,
-    pitched: { tones: TIN_ROOFS, hipShare: 0.8 }
+    pitched: { tones: TIN_ROOFS, hipShare: 0.8 },
+    roofs: TAR_ROOFS
   },
   storey: {
     walls: PASTEL_WALLS,
@@ -177,7 +200,8 @@ const STYLE_RULES: Readonly<Record<FacadeStyle, StyleRules>> = {
     balconies: "middleBays",
     grilles: true,
     projectingSign: false,
-    pitched: { tones: TIN_ROOFS, hipShare: 0.8 }
+    pitched: { tones: TIN_ROOFS, hipShare: 0.8 },
+    roofs: TAR_ROOFS
   }
 }
 
@@ -205,7 +229,7 @@ export function facadeLook(style: FacadeStyle, random: Random): FacadeLook {
     wall,
     trim: light ? "trimDark" : "trim",
     cornice: pick(rules.cornices, random),
-    roof: random.next() < 0.75 ? "roof" : "roofWarm",
+    roof: pick(rules.roofs, random) ?? "roof",
     pitched: undefined
   }
   if (rules.pitched !== undefined) {
@@ -247,6 +271,21 @@ export interface FacadeParts {
   props: PropPlacement[]
   doors: Doorway[]
   stoops: Stoop[]
+  lights: LightPlan[]
+}
+
+/** A lamp on a wall, lit after dark: a small box at a height, and the light it throws on the wall and the ground below. */
+export function wallLamp(frame: WallFrame, along: number, bottom: number): { block: WallBlock; light: LightPlan } {
+  return {
+    block: {
+      frame,
+      along: [along - DOOR_LAMP.halfWidth, along + DOOR_LAMP.halfWidth],
+      height: [bottom, bottom + DOOR_LAMP.tall],
+      out: [0, DOOR_LAMP.out],
+      tone: "lampGlow"
+    },
+    light: wallLight(frame, along, bottom, DOOR_LAMP.lightOut, LIGHT_LOOKS.doorLamp)
+  }
 }
 
 function prop(model: ModelName, point: GroundPoint, y: number, front: GroundPoint, scale = 1): PropPlacement {
@@ -399,19 +438,53 @@ function addBalconies(
   }
 }
 
-/** A sign board standing out from a front above the ground floor, its marks running top to bottom on both faces. */
-function addProjectingSign(blocks: WallBlock[], frame: WallFrame, storeys: Storeys, drawnHeight: number, random: Random): void {
+/** The boards a sign standing out from a front may have, and the neon each is lit in: the board itself, or only its marks. */
+const PROJECTING_SIGNS: readonly { board: ToneName; marks: ToneName; neon: NeonTone; lightbox: boolean }[] = [
+  { board: "signPink", marks: "letterCream", neon: "neonPink", lightbox: true },
+  { board: "signGreen", marks: "letterCream", neon: "neonGreen", lightbox: true },
+  { board: "signCream", marks: "letterDeep", neon: "neonCream", lightbox: true },
+  { board: "signDeep", marks: "letterCream", neon: "neonCyan", lightbox: false }
+]
+
+/**
+ * A sign board standing out from a front above the ground floor, its marks running top to bottom on both faces, lit
+ * after dark and lighting the wall beside it.
+ */
+function addProjectingSign(
+  blocks: WallBlock[],
+  lights: LightPlan[],
+  frame: WallFrame,
+  storeys: Storeys,
+  drawnHeight: number,
+  random: Random
+): void {
   const along = Math.min(0.8, frame.length * 0.15)
   const bottom = storeys.groundTop + 0.3
   const top = Math.min(drawnHeight - 0.4, bottom + 3.2)
   if (top - bottom < 1.2) return
-  const tone = pick(["signPink", "signGreen", "signCream", "signDeep"] as const, random) ?? "signDeep"
-  const letter = tone === "signCream" ? "letterDeep" : "letterCream"
-  blocks.push({ frame, along: [along, along + 0.16], height: [bottom, top], out: [0.25, 1.05], tone })
+  const sign = pick(PROJECTING_SIGNS, random)
+  if (sign === undefined) return
+  const { board, marks, neon, lightbox } = sign
+  blocks.push({
+    frame,
+    along: [along, along + 0.16],
+    height: [bottom, top],
+    out: [0.25, 1.05],
+    tone: board,
+    lit: lightbox ? neon : undefined
+  })
   for (let mark = top - 0.2; mark - 0.3 > bottom + 0.1; mark -= 0.45) {
     const inset = 0.08 + random.next() * 0.12
-    blocks.push({ frame, along: [along - 0.02, along + 0.18], height: [mark - 0.3, mark], out: [0.33 + inset, 0.97 - inset], tone: letter })
+    blocks.push({
+      frame,
+      along: [along - 0.02, along + 0.18],
+      height: [mark - 0.3, mark],
+      out: [0.33 + inset, 0.97 - inset],
+      tone: marks,
+      lit: lightbox ? undefined : neon
+    })
   }
+  lights.push(wallLight(frame, along + 0.08, (bottom + top) / 2, 1.5, neonLight(neon)))
 }
 
 /** Windows, doors, trim and wall clutter for one wall of a building, as wide as the wall and as tall as the building. */
@@ -422,7 +495,8 @@ export function facadeParts(use: WallUse, look: FacadeLook, storeys: Storeys, dr
   const props: PropPlacement[] = []
   const doors: Doorway[] = []
   const stoops: Stoop[] = []
-  if (frame.length < 1.6) return { blocks, props, doors, stoops }
+  const lights: LightPlan[] = []
+  if (frame.length < 1.6) return { blocks, props, doors, stoops, lights }
   const bays = Math.max(1, Math.floor(frame.length / rules.bayMeters))
   const bayWidth = frame.length / bays
   const windowWidth = Math.min(bayWidth * rules.windowShare, 1.6)
@@ -462,6 +536,12 @@ export function facadeParts(use: WallUse, look: FacadeLook, storeys: Storeys, dr
         stoops.push({ point: onWall(frame, centre, 0.25), height: doorBottom, outward: frame.outward })
       }
       doors.push({ point: onWall(frame, centre, stoop ? STOOP_STEPS * STOOP_STEP_METERS + 0.5 : 0.6), outward: frame.outward, shop: false })
+      if (random.next() < DOOR_LAMP.share) {
+        // Over the door, or on its lintel where the ground floor is too low for the gap.
+        const lamp = wallLamp(frame, centre, Math.min(doorTop + DOOR_LAMP.above, storeys.groundTop - DOOR_LAMP.tall))
+        blocks.push(lamp.block)
+        lights.push(lamp.light)
+      }
     } else if (storeys.groundTop > 2.4) {
       addWindow(blocks, frame, centre, windowWidth, 1.0, storeys.groundTop - 0.6, look)
       if (rules.grilles) addGrille(blocks, frame, centre, windowWidth, 1.0, storeys.groundTop - 0.6)
@@ -469,7 +549,7 @@ export function facadeParts(use: WallUse, look: FacadeLook, storeys: Storeys, dr
   }
   if (isFront) addBalconies(blocks, frame, rules, storeys, bayWidth, look)
   if (isFront && rules.projectingSign && storeys.upperCount > 0 && frame.length >= 4) {
-    addProjectingSign(blocks, frame, storeys, drawnHeight, random)
+    addProjectingSign(blocks, lights, frame, storeys, drawnHeight, random)
   }
 
   if (isFront && look.cornice !== undefined) {
@@ -487,7 +567,18 @@ export function facadeParts(use: WallUse, look: FacadeLook, storeys: Storeys, dr
   if (isFront && look.style === "walkUp" && storeys.upperCount >= 3 && frame.length >= 6 && random.next() < 0.65) {
     addFireEscape(blocks, frame, frame.length / 2, Math.min(frame.length - 1, 2 * bayWidth), storeys)
   }
-  return { blocks, props, doors, stoops }
+  return { blocks, props, doors, stoops, lights }
+}
+
+/** How lived-in the roofs are: which styles build decks and on how large a roof, how many have what, and how a large one has more. */
+const ROOF_LIFE = {
+  decks: new Set<FacadeStyle>(["brownstone", "walkUp", "castIron", "modern", "mansion", "shophouse", "storey"]),
+  deckSquareMeters: 60,
+  deckShare: 0.3,
+  loungerShare: 0.1,
+  skylightShare: 0.4,
+  againSquareMeters: 200,
+  mostAgain: 10
 }
 
 /** A point on a roof at least margin metres from its edges, or undefined if a few tries find none. */
@@ -523,6 +614,23 @@ export function roofProps(
   random: Random
 ): PropPlacement[] {
   const wanted: { model: ModelName; margin: number }[] = []
+  const deck = (): void => {
+    if (ROOF_LIFE.decks.has(style) && roofArea >= ROOF_LIFE.deckSquareMeters && random.next() < ROOF_LIFE.deckShare) {
+      wanted.push({ model: "roofDeck", margin: 2.7 })
+    }
+  }
+  const furniture = (): void => {
+    if (floors >= 4 && roofArea >= 40 && random.next() < 0.6) wanted.push({ model: "bulkhead", margin: 1.8 })
+    if (roofArea >= 45 && random.next() < 0.14) wanted.push({ model: "roofGarden", margin: 2.4 })
+    if (roofArea >= 45 && random.next() < (style === "house" || style === "mansion" || style === "shophouse" ? 0.3 : 0.14)) {
+      wanted.push({ model: "solarPanels", margin: 1.8 })
+    }
+    if (roofArea >= 40 && random.next() < ROOF_LIFE.loungerShare) wanted.push({ model: "sunLoungers", margin: 1.7 })
+    if (roofArea >= 30 && random.next() < ROOF_LIFE.skylightShare) wanted.push({ model: "skylight", margin: 1.1 })
+    if (roofArea >= 120 && random.next() < ROOF_LIFE.skylightShare) wanted.push({ model: "skylight", margin: 1.1 })
+  }
+  // The largest first, while the roof still has room for it.
+  deck()
   if ((style === "walkUp" || style === "castIron") && height >= 9 && roofArea >= 70 && random.next() < 0.5) {
     wanted.push({ model: "waterTower", margin: 2.0 })
   }
@@ -533,8 +641,7 @@ export function roofProps(
     wanted.push({ model: random.next() < 0.6 ? "polyTank" : "polyTankBlue", margin: 1.0 })
   }
   if (style === "storey" && random.next() < 0.45) wanted.push({ model: "satelliteDish", margin: 0.8 })
-  if (floors >= 4 && roofArea >= 40 && random.next() < 0.6) wanted.push({ model: "bulkhead", margin: 1.8 })
-  if (roofArea >= 45 && random.next() < 0.12) wanted.push({ model: "roofGarden", margin: 2.4 })
+  furniture()
   if ((style === "walkUp" || style === "brownstone" || style === "storey") && roofArea >= 50 && random.next() < 0.2)
     wanted.push({ model: "laundryLine", margin: 2.2 })
   if (style === "brownstone") {
@@ -543,6 +650,13 @@ export function roofProps(
   } else {
     const vents = style === "modern" ? 3 : 1
     for (let vent = 0; vent < vents; vent++) wanted.push({ model: "roofVent", margin: 0.8 })
+  }
+  // A large roof has room for more: all of that again for each further stretch, but the tower, tank or dish it has one of.
+  const again = Math.min(ROOF_LIFE.mostAgain, Math.floor(roofArea / ROOF_LIFE.againSquareMeters))
+  for (let round = 0; round < again; round++) {
+    deck()
+    furniture()
+    if (style !== "brownstone") wanted.push({ model: "roofVent", margin: 0.8 })
   }
   const props: PropPlacement[] = []
   const taken: GroundPoint[] = []

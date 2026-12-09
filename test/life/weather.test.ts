@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   approachWeather,
+  idlerShare,
   NAMED_WEATHER,
   outdoorShare,
   readWeather,
@@ -133,6 +134,17 @@ describe("the weather on the streets", () => {
     expect(outdoorShare(NAMED_WEATHER.rain)).toBeCloseTo(0.615)
     expect(outdoorShare(NAMED_WEATHER.snow)).toBeCloseTo(0.79)
     expect(outdoorShare({ clouds: 1, rain: 1, snow: 1, fog: 1 })).toBeGreaterThan(0)
+  })
+
+  it("leaves nobody sitting or standing about in a light rain or a steady snow, and half of them in a drizzle", () => {
+    expect(idlerShare(NAMED_WEATHER.clear)).toBe(1)
+    expect(idlerShare(NAMED_WEATHER.cloudy)).toBe(1)
+    expect(idlerShare(NAMED_WEATHER.fog)).toBe(1)
+    expect(idlerShare({ clouds: 1, rain: 0.2, snow: 0, fog: 0 })).toBeCloseTo(0.5)
+    expect(idlerShare({ clouds: 1, rain: 0.4, snow: 0, fog: 0 })).toBe(0)
+    expect(idlerShare(NAMED_WEATHER.rain)).toBe(0)
+    expect(idlerShare({ clouds: 1, rain: 0, snow: 0.35, fog: 0 })).toBeCloseTo(0.5)
+    expect(idlerShare(NAMED_WEATHER.snow)).toBe(0)
   })
 
   it("opens umbrellas in rain alone", () => {

@@ -1,5 +1,5 @@
 import type { GroundPoint } from "../geo/projection"
-import type { WallFrame } from "./plan"
+import type { PropPlacement, WallFrame } from "./plan"
 
 /** A 32-bit FNV-1a hash of an id, so whatever is chosen for a feature stays the same from run to run. */
 export function seedOf(id: string): number {
@@ -102,6 +102,17 @@ export function onWall(frame: WallFrame, along: number, out = 0): GroundPoint {
     x: frame.from.x + frame.along.x * along + frame.outward.x * out,
     z: frame.from.z + frame.along.z * along + frame.outward.z * out
   }
+}
+
+/** A direction in a placed model's own x and z as one on the ground: its right is up crossed with its front. */
+export function fromProp({ front }: PropPlacement, x: number, z: number): GroundPoint {
+  return { x: front.z * x + front.x * z, z: -front.x * x + front.z * z }
+}
+
+/** A point in a placed model's own metres as one in the scene: turned to its front and scaled with it. */
+export function onProp(prop: PropPlacement, at: readonly [number, number, number]): { x: number; y: number; z: number } {
+  const turned = fromProp(prop, at[0], at[2])
+  return { x: prop.x + turned.x * prop.scale, y: prop.y + at[1] * prop.scale, z: prop.z + turned.z * prop.scale }
 }
 
 /** Even-odd test against one closed ring. */

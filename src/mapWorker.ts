@@ -22,7 +22,7 @@ async function answer(request: MapRequest): Promise<void> {
       colors.buffer,
       glows.buffer
     ])
-    scope.postMessage({ kind: "mesh", mesh, town: plan.town }, buffers)
+    scope.postMessage({ kind: "mesh", mesh, town: plan.town }, [...buffers, mesh.lights.buffer])
   } catch (error) {
     scope.postMessage({ kind: "failed", message: error instanceof Error ? error.message : String(error) })
   }

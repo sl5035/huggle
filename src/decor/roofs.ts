@@ -1,7 +1,7 @@
 import type { ToneName } from "../art/tones"
 import type { GroundPoint } from "../geo/projection"
-import { twiceSignedArea } from "./ground"
-import type { PitchedRoof } from "./plan"
+import { pullBack, twiceSignedArea, wallFrames } from "./ground"
+import type { PitchedRoof, RoofPiece, WallPiece } from "./plan"
 
 const EAVE_METERS = 0.35
 /** A roof rises this much for each metre from its eave to its ridge, a little steeper than most, so it reads as a roof. */
@@ -11,6 +11,42 @@ const MOST_RISE_METERS = 3.2
 const LEAST_FILL = 0.88
 const NARROWEST_METERS = 2.5
 const WIDEST_METERS = 16
+/** A flat roof lies this far below the top of its walls, behind a parapet this thick. */
+export const PARAPET = { drop: 0.45, thick: 0.3 }
+
+/** A flat roof as drawn: its pieces, and the outline and height of the roof itself, where what lives on it stands. */
+export interface FlatRoof {
+  roofs: RoofPiece[]
+  walls: WallPiece[]
+  rings: GroundPoint[][]
+  height: number
+}
+
+/**
+ * A flat roof sunk behind a parapet in the walls' colour, with the parapet's top and inner faces, or a plain roof at
+ * the top of the walls where the outline is too small or too sharp to step in from.
+ */
+export function flatRoofOver(rings: readonly GroundPoint[][], height: number, tone: ToneName, wallTone: ToneName): FlatRoof {
+  const plain: FlatRoof = { roofs: [{ rings: [...rings], height, tone }], walls: [], rings: [...rings], height }
+  if (height < 2 * PARAPET.drop) return plain
+  const sunk: GroundPoint[][] = []
+  for (const [index, ring] of rings.entries()) {
+    const stepped = pullBack(ring, index > 0, () => PARAPET.thick)
+    if (stepped === undefined) return plain
+    sunk.push(stepped)
+  }
+  const low = height - PARAPET.drop
+  const roofs: RoofPiece[] = [{ rings: sunk, height: low, tone }]
+  const walls: WallPiece[] = []
+  for (const [index, ring] of rings.entries()) {
+    const stepped = sunk[index] as GroundPoint[]
+    // The parapet's top lies between each ring and its step in: round the outline, and round every courtyard.
+    roofs.push({ rings: index === 0 ? [ring, stepped] : [stepped, ring], height, tone: wallTone })
+    // Its inner faces look in over the roof, away from the street and from the courtyards.
+    for (const frame of wallFrames(stepped, index === 0)) walls.push({ frame, bottom: low, top: height, tone: wallTone })
+  }
+  return { roofs, walls, rings: sunk, height: low }
+}
 
 /**
  * A pitched roof over an outline that nearly fills a rectangle no wider than a house, its ridge along the rectangle's

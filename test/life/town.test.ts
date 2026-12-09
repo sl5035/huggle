@@ -102,6 +102,35 @@ describe("createTown", () => {
     }
   })
 
+  it("fills its tables and blankets by the time the streets are four fifths busy, and empties them in rain and snow", () => {
+    // Two hundred seats in the view, and no bench for a walker to sit on: everyone sitting is one of them.
+    const idlers = Array.from({ length: 200 }, (_, index) => ({
+      x: -38 + (index % 20) * 4,
+      y: 0.5,
+      z: -36 + Math.floor(index / 20) * 8,
+      facing: { x: 0, z: 1 },
+      sits: true
+    }))
+    const plan = madeUpTown(gridStreets(600, 100), { idlers })
+    const sitting = (busyness: number, weather: Weather = NAMED_WEATHER.clear): number => {
+      const town = createTown(plan, 1)
+      town.update(0, STREET_VIEW, busyness, weather)
+      return town.figures.slice(0, town.figureCount).filter(({ kind }) => kind === "sitter").length
+    }
+    expect(sitting(0)).toBe(0)
+    expect(sitting(0.8)).toBe(200)
+    expect(sitting(1)).toBe(200)
+    const half = sitting(0.4)
+    expect(half).toBeGreaterThan(80)
+    expect(half).toBeLessThan(120)
+    // Nobody keeps a seat in steady rain or snow, and half do in a drizzle.
+    expect(sitting(1, NAMED_WEATHER.rain)).toBe(0)
+    expect(sitting(1, NAMED_WEATHER.snow)).toBe(0)
+    const drizzle = sitting(1, { clouds: 1, rain: 0.2, snow: 0, fog: 0 })
+    expect(drizzle).toBeGreaterThan(80)
+    expect(drizzle).toBeLessThan(120)
+  })
+
   it("holds everything still when no time passes", () => {
     const town = createTown(TOWN, 1)
     town.update(0, STREET_VIEW, 0.85, NAMED_WEATHER.rain)

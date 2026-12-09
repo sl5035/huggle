@@ -35,6 +35,11 @@ export function place(id: string, at: GroundPoint, tags: Record<string, string>)
   return { type: "Feature", geometry: { type: "Point", coordinates: lonLat(at) }, properties: { kind: "place", id, tags } }
 }
 
+/** A park, a plaza or water over a ring of the ground. */
+export function ground(id: string, use: "park" | "plaza" | "water", ring: [number, number][], tags: Record<string, string> = {}): unknown {
+  return { type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: { kind: "area", id, use, tags } }
+}
+
 export function tree(id: string, at: GroundPoint, trunkDiameterCm: number): unknown {
   return { type: "Feature", geometry: { type: "Point", coordinates: lonLat(at) }, properties: { kind: "tree", id, trunkDiameterCm } }
 }

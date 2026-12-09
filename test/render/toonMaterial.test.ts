@@ -37,14 +37,28 @@ describe("atNight", () => {
     }
   })
 
-  it("turns every tone a dark blue at full dark, not purple", () => {
+  it("turns every tone a dark blue at full dark, or a green a dark green, and none purple", () => {
+    let greens = 0
     for (const { name, color } of surfaces()) {
       const day = onScreen(color)
       const [red, green, blue] = onScreen(atNight(color.clone(), 1))
-      expect(blue, `${name} is blue`).toBeGreaterThan(Math.max(red, green))
+      // A leaf or a lawn, whose green leads by day, may keep it in the dark; nothing else does.
+      const greenByDay = color.g > Math.max(color.r, color.b)
+      if (green >= blue) greens++
+      if (!greenByDay) expect(blue, `${name} is blue`).toBeGreaterThan(Math.max(red, green))
+      expect(Math.max(green, blue), `${name} is blue or green`).toBeGreaterThan(red)
       expect(red - green, `${name} is not purple`).toBeLessThan(10)
       expect(red + green + blue, `${name} is darker`).toBeLessThan(day[0] + day[1] + day[2])
     }
+    expect(greens, "a lawn and its leaves stay green").toBeGreaterThan(0)
+  })
+
+  it("keeps a lawn green in the dark, and a sidewalk beside it blue", () => {
+    const [lawnRed, lawnGreen, lawnBlue] = onScreen(atNight(toneColor("leaf"), 1))
+    expect(lawnGreen).toBeGreaterThan(lawnBlue)
+    expect(lawnGreen).toBeGreaterThan(lawnRed + 15)
+    const [sandRed, sandGreen, sandBlue] = onScreen(atNight(new THREE.Color(PALETTE.sidewalkSand), 1))
+    expect(sandBlue).toBeGreaterThan(Math.max(sandRed, sandGreen) + 30)
   })
 
   it("keeps light things lighter than dark ones, so the city keeps its shape at night", () => {

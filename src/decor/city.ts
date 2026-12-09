@@ -1,9 +1,10 @@
+import { LIGHT_LOOKS } from "../art/lights"
 import type { PlaceRegion } from "../geo/places"
 import { createProjection, type GroundPoint, type LonLat } from "../geo/projection"
 import type { MapArea } from "../map/schema"
 import { createRandom } from "../platform/random"
-import { archBlocks, isArch } from "./arch"
-import { facadeLook, facadeParts, facadeStyle, floorsOf, roofProps, squashedHeight, storeysOf } from "./buildings"
+import { archBlocks, archLights, isArch } from "./arch"
+import { facadeLook, facadeParts, facadeStyle, floorsOf, roofProps, squashedHeight, storeysOf, wallLamp } from "./buildings"
 import {
   createGrid,
   distanceToRings,
@@ -16,12 +17,15 @@ import {
   twiceSignedArea,
   wallFrames
 } from "./ground"
+import { propIdlers, standingGroup } from "./idlers"
+import { propLights } from "./lights"
 import { roadMarkings } from "./markings"
 import type { Oneway, StreetLine } from "./network"
 import { streetNetwork } from "./network"
-import type { CityPlan, PropPlacement, RoofPiece, TownPlan, WallBlock, WallFrame } from "./plan"
+import type { CityPlan, Idler, PropPlacement, TownPlan, WallBlock, WallFrame } from "./plan"
 import { REGION_RULES, type RegionRules } from "./regions"
-import { pitchedRoofOver } from "./roofs"
+import { fountainGlow, fountainIn, isFountain } from "./fountains"
+import { flatRoofOver, pitchedRoofOver } from "./roofs"
 import {
   SHOPFRONT_FLOOR_METERS,
   SHOPFRONT_WIDTH,
@@ -56,11 +60,19 @@ const VENDING = { fromStart: 1.3, halfWidth: 1.0, leastWall: 7.5, depth: 0.8 }
 /** Buildings of more floors than this keep flat roofs. */
 const MOST_PITCHED_FLOORS = 3
 const HOT_DOG_CARTS = 3
+/** People stand on the paving a little above the ground itself, as those who walk do. */
+const WALKWAY_METERS = 0.07
 const BIG_PARK_SQUARE_METERS = 3000
 /** The classes of street the buses run along. */
 const BUS_ROUTES = new Set(["trunk", "primary", "secondary"])
 /** Flags fly from some buildings of four floors or more, and from most of those facing the park, as the university's do. */
 const FLAG = { chance: 0.07, nearPark: 0.5, parkMeters: 45, out: 1.6 }
+/** Picnics on the lawns of the big parks: one for every so much grass, clear of the paths, the trees and each other. */
+const PICNIC = { everySquareMeters: 400, most: 24, clearOfEdge: 3, clearOfPath: 2.2, clearOfProps: 2.6, tries: 12 }
+/** People stand about talking on the plazas: a group for every so much paving, clear of its edge and what stands on it. */
+const GATHERING = { everySquareMeters: 260, most: 8, leastSquareMeters: 150, clearOfEdge: 2, clearOfProps: 2, tries: 12 }
+/** A building no street reaches often has a lamp on its longest open wall, at most this high, lighting its yard. */
+const YARD_LAMP = { share: 0.8, leastWall: 4, mostHeight: 2.8, underTop: 0.6 }
 
 function onewayOf(tags: Readonly<Record<string, string>>): Oneway {
   const oneway = tags["oneway"]
@@ -168,17 +180,22 @@ export function planCity(area: MapArea, origin: LonLat, region: PlaceRegion): Ci
     doors: [],
     stoops: [],
     flags: [],
+    idlers: [],
+    fountains: [],
     benches: [],
     vents: [],
     laundry: []
   }
-  const plan: CityPlan = { walls: [], roofs: [], blocks: [], props: [], signs: [], paint: [], town }
+  const plan: CityPlan = { walls: [], roofs: [], blocks: [], props: [], signs: [], paint: [], lights: [], town }
 
   const streets: RoadSegment[] = []
   const streetLines: StreetLine[] = []
   const paths: RoadSegment[] = []
   const pathLines: GroundPoint[][] = []
   const parks: GroundPoint[][][] = []
+  const plazas: GroundPoint[][][] = []
+  const pitches = new Set<GroundPoint[][]>()
+  const waters: GroundPoint[][][] = []
   const buildings: Building[] = []
   const places: { point: GroundPoint; tags: Readonly<Record<string, string>>; id: string }[] = []
   const trees: { point: GroundPoint; trunk: number | undefined; id: string }[] = []
@@ -207,9 +224,15 @@ export function planCity(area: MapArea, origin: LonLat, region: PlaceRegion): Ci
         yearBuilt: properties.yearBuilt,
         tags: properties.tags
       })
-    } else if (properties.kind === "area" && properties.use === "park" && geometry.type === "Polygon") {
+    } else if (properties.kind === "area" && geometry.type === "Polygon") {
       const rings = geometry.coordinates.map((ring) => ring.map(toGround))
-      if (Math.abs(twiceSignedArea(rings[0] ?? [])) / 2 >= BIG_PARK_SQUARE_METERS) parks.push(rings)
+      if (properties.use === "plaza") {
+        plazas.push(rings)
+        if (properties.tags["leisure"] === "pitch") pitches.add(rings)
+      } else if (properties.use === "water") {
+        waters.push(rings)
+        if (isFountain(properties.tags)) town.fountains.push(fountainIn(rings[0] ?? []))
+      } else if (Math.abs(twiceSignedArea(rings[0] ?? [])) / 2 >= BIG_PARK_SQUARE_METERS) parks.push(rings)
     } else if (properties.kind === "place" && geometry.type === "Point") {
       places.push({ point: toGround(geometry.coordinates), tags: properties.tags, id: properties.id })
     } else if (properties.kind === "tree" && geometry.type === "Point") {
@@ -328,6 +351,7 @@ export function planCity(area: MapArea, origin: LonLat, region: PlaceRegion): Ci
     const outer = building.rings[0] ?? []
     if (isArch(building.tags)) {
       plan.blocks.push(...archBlocks(outer, building.drawnHeight))
+      plan.lights.push(...archLights(outer, building.drawnHeight))
       continue
     }
     const fronts = frontsByBuilding.get(building) ?? []
@@ -347,25 +371,37 @@ export function planCity(area: MapArea, origin: LonLat, region: PlaceRegion): Ci
     const storeys = storeysOf(height, floors, groundTop)
 
     let mainFront: WallFrame | undefined
+    let longestOpen: WallFrame | undefined
     for (const frame of building.walls) {
       const bottom = hiddenUpTo(frame, building)
       if (bottom >= height) continue
       plan.walls.push({ frame, bottom, top: height, tone: look.wall })
       // A wall only part hidden is a bare side wall above a lower neighbour.
       if (bottom > 0) continue
+      if (longestOpen === undefined || frame.length > longestOpen.length) longestOpen = frame
       const front = fronts.find((candidate) => candidate.frame === frame)
       if (front !== undefined && (mainFront === undefined || frame.length > mainFront.length)) mainFront = frame
       const parts = facadeParts({ frame, isFront: front !== undefined, taken: front?.taken ?? [] }, look, storeys, height, random)
       plan.blocks.push(...parts.blocks)
       plan.props.push(...parts.props)
+      plan.lights.push(...parts.lights)
       town.doors.push(...parts.doors.filter(({ point }) => !insideBuilding(point)))
       town.stoops.push(...parts.stoops)
       for (const shop of front?.shops ?? []) {
         const shopfront = shopfrontParts(frame, shop.along, storeys.groundTop, shop.look, shop.name)
         plan.blocks.push(...shopfront.blocks)
         plan.signs.push(shopfront.sign)
+        plan.lights.push(...shopfront.lights)
         if (!insideBuilding(shopfront.door.point)) town.doors.push(shopfront.door)
         plan.props.push(...shopfront.props.filter((placed) => !insideBuilding(placed) && !onStreet(placed)))
+      }
+    }
+    if (fronts.length === 0 && longestOpen !== undefined && longestOpen.length >= YARD_LAMP.leastWall) {
+      const lampBottom = Math.min(YARD_LAMP.mostHeight, height - YARD_LAMP.underTop)
+      if (createRandom(seedOf(`${building.id}/yard lamp`)).next() < YARD_LAMP.share && lampBottom > 1.5) {
+        const lamp = wallLamp(longestOpen, longestOpen.length / 2, lampBottom)
+        plan.blocks.push(lamp.block)
+        plan.lights.push({ ...lamp.light, look: LIGHT_LOOKS.yardLamp })
       }
     }
     if (mainFront !== undefined && floors >= 4 && mainFront.length >= 6) {
@@ -392,15 +428,16 @@ export function planCity(area: MapArea, origin: LonLat, region: PlaceRegion): Ci
     }
     const pitch =
       look.pitched !== undefined && floors <= MOST_PITCHED_FLOORS ? pitchedRoofOver(outer, look.pitched.hip, look.wall) : undefined
-    const roof: RoofPiece = { rings: building.rings, height, tone: look.roof }
     if (look.pitched !== undefined && pitch !== undefined) {
-      plan.roofs.push({ ...roof, tone: look.pitched.tone, pitch })
+      plan.roofs.push({ rings: building.rings, height, tone: look.pitched.tone, pitch })
       continue
     }
-    plan.roofs.push(roof)
-    const roofArea = Math.abs(twiceSignedArea(outer)) / 2
+    const roof = flatRoofOver(building.rings, height, look.roof, look.wall)
+    plan.roofs.push(...roof.roofs)
+    plan.walls.push(...roof.walls)
+    const roofArea = Math.abs(twiceSignedArea(roof.rings[0] ?? [])) / 2
     const facing = mainFront?.outward ?? building.walls[0]?.outward ?? { x: 0, z: 1 }
-    plan.props.push(...roofProps(building.rings, height, style, floors, roofArea, facing, random))
+    plan.props.push(...roofProps(roof.rings, roof.height, style, floors, roofArea, facing, random))
   }
 
   plan.props.push(...trees.map(({ point, trunk, id }) => treeProp(point, trunk, createRandom(seedOf(id)))))
@@ -409,11 +446,24 @@ export function planCity(area: MapArea, origin: LonLat, region: PlaceRegion): Ci
   plan.props.push(...furniture.props)
   plan.blocks.push(...furniture.wires)
   if (rules.hotDogCarts) plan.props.push(...hotDogCarts(pathLines, parks, area.area.name))
+  const outdoors = outdoorLife(
+    parks,
+    plazas,
+    pitches,
+    waters,
+    plan.props,
+    pathGrid,
+    area.area.name,
+    (point) => insideBuilding(point) || onStreet(point)
+  )
+  plan.props.push(...outdoors.props)
   plan.paint.push(...roadMarkings(streetLines, rules.centreLine))
   town.network = streetNetwork(streetLines, pathLines, rules.drivesOn)
   for (const head of town.network.heads) {
     plan.props.push({ model: "trafficLight", x: head.point.x, y: 0, z: head.point.z, front: head.facing, scale: 1 })
   }
+  plan.lights.push(...propLights(plan.props), ...town.fountains.map(fountainGlow))
+  town.idlers = [...propIdlers(plan.props), ...outdoors.idlers]
   town.benches = plan.props.filter(({ model }) => model === "bench")
   town.vents = plan.props.filter(({ model }) => model === "roofVent")
   town.laundry = plan.props.filter(({ model }) => model === "laundryLine")
@@ -541,6 +591,74 @@ function vendingMachines(
     props.push({ model: "vendingMachine", x, y: 0, z, front: front.frame.outward, scale: 1 })
   }
   return props
+}
+
+/**
+ * Picnic blankets on the lawns of the big parks, and groups standing about on the plazas, round a lamp unless the plaza
+ * is a pitch where a game is played, each clear of the paths, the water and whatever already stands there.
+ */
+function outdoorLife(
+  parks: readonly GroundPoint[][][],
+  plazas: readonly GroundPoint[][][],
+  pitches: ReadonlySet<GroundPoint[][]>,
+  waters: readonly GroundPoint[][][],
+  placed: readonly PropPlacement[],
+  pathGrid: { near(point: GroundPoint, radius: number): RoadSegment[] },
+  seed: string,
+  blocked: (point: GroundPoint) => boolean
+): { props: PropPlacement[]; idlers: Idler[] } {
+  const random = createRandom(seedOf(`${seed}/outdoor life`))
+  const taken = createGrid<GroundPoint>(10)
+  for (const { x, z } of placed) taken.add({ x, z }, { x, z }, { x, z })
+  const clearOf = (point: GroundPoint, meters: number): boolean =>
+    taken.near(point, meters).every((other) => Math.hypot(other.x - point.x, other.z - point.z) >= meters)
+  const inAny = (point: GroundPoint, areas: readonly GroundPoint[][][]): boolean => areas.some((rings) => pointInRings(point, rings))
+  /** A point within the rings, clear of their edge and of what is placed, that suits; a few tries, then none. */
+  const spotIn = (
+    rings: readonly GroundPoint[][],
+    edge: number,
+    apart: number,
+    suits: (point: GroundPoint) => boolean
+  ): GroundPoint | undefined => {
+    const { min, max } = extentOf(rings[0] ?? [])
+    for (let attempt = 0; attempt < PICNIC.tries; attempt++) {
+      const point = { x: min.x + random.next() * (max.x - min.x), z: min.z + random.next() * (max.z - min.z) }
+      if (!pointInRings(point, rings) || distanceToRings(point, rings) < edge || blocked(point)) continue
+      if (clearOf(point, apart) && suits(point)) return point
+    }
+    return undefined
+  }
+  const offPaths = (point: GroundPoint): boolean =>
+    pathGrid.near(point, 8).every((path) => distanceToSegment(point, path.from, path.to).distance >= path.halfWidth + PICNIC.clearOfPath)
+  const props: PropPlacement[] = []
+  for (const rings of parks) {
+    const picnics = Math.min(PICNIC.most, Math.floor(Math.abs(twiceSignedArea(rings[0] ?? [])) / 2 / PICNIC.everySquareMeters))
+    for (let picnic = 0; picnic < picnics; picnic++) {
+      const lawn = (point: GroundPoint): boolean => offPaths(point) && !inAny(point, plazas) && !inAny(point, waters)
+      const spot = spotIn(rings, PICNIC.clearOfEdge, PICNIC.clearOfProps, lawn)
+      const angle = random.next() * Math.PI * 2
+      const model = random.next() < 0.5 ? "picnicBlanket" : "picnicBlanketPink"
+      if (spot === undefined) continue
+      taken.add(spot, spot, spot)
+      props.push({ model, x: spot.x, y: 0, z: spot.z, front: { x: Math.sin(angle), z: Math.cos(angle) }, scale: 1 })
+    }
+  }
+  const idlers: Idler[] = []
+  for (const rings of plazas) {
+    const squareMeters = Math.abs(twiceSignedArea(rings[0] ?? [])) / 2
+    if (squareMeters < GATHERING.leastSquareMeters) continue
+    const groups = Math.min(GATHERING.most, Math.ceil(squareMeters / GATHERING.everySquareMeters))
+    for (let group = 0; group < groups; group++) {
+      const dry = (point: GroundPoint): boolean =>
+        waters.every((water) => !pointInRings(point, water) && distanceToRings(point, water) >= 1.5)
+      const spot = spotIn(rings, GATHERING.clearOfEdge, GATHERING.clearOfProps, dry)
+      if (spot === undefined) continue
+      taken.add(spot, spot, spot)
+      idlers.push(...standingGroup(spot, WALKWAY_METERS, random))
+      if (!pitches.has(rings)) props.push({ model: "lamp", x: spot.x, y: 0, z: spot.z, front: { x: 0, z: 1 }, scale: 1 })
+    }
+  }
+  return { props, idlers }
 }
 
 /** A few hot dog carts at the gates of the big parks: where a path meets the park's edge. */

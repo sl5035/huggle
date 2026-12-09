@@ -148,6 +148,11 @@ export function outdoorShare(weather: Readonly<Weather>): number {
   return 1 - 0.55 * weather.rain - 0.3 * weather.snow
 }
 
+/** The share of those who sit and stand about still out in this weather: none in a light rain or a steady snow. */
+export function idlerShare(weather: Readonly<Weather>): number {
+  return Math.max(0, 1 - weather.rain / LIGHT - weather.snow / MODERATE)
+}
+
 /** The share of people out in this weather who carry an umbrella: none in a dry street, most in steady rain. */
 export function umbrellaShare(weather: Readonly<Weather>): number {
   return 0.85 * Math.min(1, Math.max(0, (weather.rain - 0.05) / 0.35))

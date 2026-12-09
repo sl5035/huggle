@@ -1,12 +1,11 @@
 import * as THREE from "three"
 import { FIGURES, readLook, type FigureKind, type FigureModel, type PersonLook, type Slot } from "../art/figures"
-import { PALETTE } from "../art/palette"
 import { NIGHT_LIGHTS, TONES, type ToneName } from "../art/tones"
 import type { Figure } from "../life/figure"
-import { LAMP_GLOW, type LinearColor, linearColor, windowGlow } from "../meshing/color"
+import { LAMP_GLOW, type LinearColor, toneLinear, windowGlow } from "../meshing/color"
 
-/** Every box of every figure in a frame: a full crowd at the farthest zoom draws about two thirds of this. */
-const MOST_BOXES = 32_000
+/** Every box of every figure in a frame: a full crowd at the farthest zoom draws about seven tenths of this. */
+export const MOST_BOXES = 60_000
 
 const AXES = { x: 0, y: 1, z: 2 } as const
 
@@ -67,10 +66,7 @@ export function createLifeLayer(material: THREE.Material): LifeLayer {
     Record<FigureKind, readonly PreparedBox[][]>
   >
   const colors = new Map<ToneName, LinearColor>()
-  for (const name of Object.keys(TONES) as ToneName[]) {
-    const tone: { base: keyof typeof PALETTE; toward?: keyof typeof PALETTE; amount?: number } = TONES[name]
-    colors.set(name, linearColor(PALETTE[tone.base], tone.toward === undefined ? undefined : PALETTE[tone.toward], tone.amount ?? 0))
-  }
+  for (const name of Object.keys(TONES) as ToneName[]) colors.set(name, toneLinear(name))
   const glowOf = new Map<ToneName, number>()
   for (const [name, light] of Object.entries(NIGHT_LIGHTS) as [ToneName, "lamp" | "window"][]) {
     glowOf.set(name, (light === "lamp" ? LAMP_GLOW : windowGlow(0)) / 255)

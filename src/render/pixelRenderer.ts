@@ -1,7 +1,7 @@
 import * as THREE from "three"
 import { PALETTE } from "../art/palette"
 import type { Weather } from "../life/weather"
-import { atNight, fogColor, toneColor } from "./toonMaterial"
+import { atNight, fogColor, PLANE_DEPTH_GLSL, toneColor } from "./toonMaterial"
 
 export interface ArtSize {
   width: number
@@ -28,6 +28,21 @@ export function devicePixelsPerArtPixel(cssPixels: number, devicePixelRatio: num
   return Math.max(1, Math.round(cssPixels * devicePixelRatio))
 }
 
+/** What a light needs of the picture it lights: how deep and which way each pixel's surface lies, and how the picture is laid out. */
+export interface LightingUniforms {
+  /** The GPU's own depth, which says where anything was drawn at all. */
+  depthImage: THREE.IUniform<THREE.Texture>
+  /** Each pixel's depth on its face's plane, the same wherever the camera stands. */
+  planeImage: THREE.IUniform<THREE.Texture>
+  normalImage: THREE.IUniform<THREE.Texture>
+  /** Half the drawn picture, in art pixels. */
+  halfSize: THREE.IUniform<THREE.Vector2>
+  cameraNear: THREE.IUniform<number>
+  depthRangeMeters: THREE.IUniform<number>
+  metersPerArtPixel: THREE.IUniform<number>
+  worldToView: THREE.IUniform<THREE.Matrix3>
+}
+
 export interface PixelRenderer {
   /** The visible image in art pixels; the camera draws this plus a margin. */
   readonly artSize: ArtSize
@@ -35,12 +50,18 @@ export interface PixelRenderer {
   readonly cssPixelsPerArtPixel: number
   /** The ground scale of the drawn image, as a uniform the scene's materials share to keep their corners on its grid. */
   readonly metersPerArtPixel: THREE.IUniform<number>
+  /** What the scene's lights read to light it, shared with the material that draws them. */
+  readonly lighting: LightingUniforms
   resize(cssWidth: number, cssHeight: number, devicePixelRatio: number): void
   /** Sizes an orthographic camera to the drawn image, margin included, at the given ground scale. */
   fitCamera(camera: THREE.OrthographicCamera, metersPerArtPixel: number): void
-  /** Sets what falls in front of the city, rain or snow, and how fog softens its outlines, at a share of the night. */
+  /**
+   * Sets what falls in front of the city, rain or snow, and how fog softens its outlines, at a share of the night, which
+   * is also how far the lights light what is near them.
+   */
   fall(weather: Readonly<Weather>, night: number, timeSeconds: number): void
-  render(scene: THREE.Scene, camera: THREE.Camera, shift: SubPixelShift): void
+  /** Draws the scene, lit after dark by the lights where it has them. */
+  render(scene: THREE.Scene, camera: THREE.OrthographicCamera, shift: SubPixelShift, lights?: THREE.Scene): void
 }
 
 const QUAD_VERTEX = "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }"
@@ -63,6 +84,13 @@ const SNOW_SPEED = 16
 const SNOW_SHARE = 0.8
 /** After dark, rain and snow turn only this far into the night, lit by the street: settled snow hid the flakes. */
 const NIGHT_FALL_SHARE = 0.5
+/**
+ * Lamplight falls in three hard steps, each showing a surface's own colour this bright, and light fainter than the
+ * faintest is none: a smooth way from night's blue to warm light would pass through grey.
+ */
+const LAMPLIGHT = { faintest: 0.04, steps: [0.33, 0.66], shown: [0.48, 0.7, 0.92] }
+/** What shines glows a pixel past its edge, this far toward its own colour deepened: dimmed, its weaker channels halved. */
+const HALO = { share: 0.75, dimmed: 0.9 }
 
 function fullScreen(material: THREE.ShaderMaterial): THREE.Scene {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
@@ -71,26 +99,35 @@ function fullScreen(material: THREE.ShaderMaterial): THREE.Scene {
 }
 
 /**
- * Draws a scene at low resolution with colours and normals, outlines it from depth and normals, then scales it up
- * so each art pixel covers whole device pixels, slid by the camera's leftover fraction of a pixel.
+ * Draws a scene small with colours and normals, lights it after dark by the lamps near each pixel, outlines it, then
+ * scales it up so each art pixel covers whole device pixels, slid by the camera's leftover fraction of a pixel.
  */
 export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" })
   const nearest = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }
-  const sceneTarget = new THREE.WebGLRenderTarget(1, 1, { ...nearest, count: 2, depthBuffer: true })
-  const [colorImage, normalImage] = sceneTarget.textures
-  if (colorImage === undefined || normalImage === undefined) {
-    throw new Error("the scene target should hold a colour image and a normal image")
+  // The lights are drawn onto nothing: where none falls, there is none, and none paints.
+  renderer.setClearColor(0x000000, 0)
+  const sceneTarget = new THREE.WebGLRenderTarget(1, 1, { ...nearest, count: 4, depthBuffer: true })
+  const [colorImage, normalImage, litImage, planeImage] = sceneTarget.textures
+  if (colorImage === undefined || normalImage === undefined || litImage === undefined || planeImage === undefined) {
+    throw new Error("the scene target should hold a colour image, a normal image, a lamplit image and a plane image")
   }
   // Stored as sRGB, the palette keeps its exact colours through 8 bits per channel.
   colorImage.colorSpace = THREE.SRGBColorSpace
+  litImage.colorSpace = THREE.SRGBColorSpace
   sceneTarget.depthTexture = new THREE.DepthTexture(1, 1)
+  // Its depth ranks the lights at each pixel, so the strongest is the one kept.
+  const lightTarget = new THREE.WebGLRenderTarget(1, 1, { ...nearest, depthBuffer: true })
   const outlineTarget = new THREE.WebGLRenderTarget(1, 1, { ...nearest, depthBuffer: false, colorSpace: THREE.SRGBColorSpace })
 
   const outlineUniforms = {
     colorImage: { value: colorImage },
     normalImage: { value: normalImage },
     depthImage: { value: sceneTarget.depthTexture },
+    planeImage: { value: planeImage },
+    litImage: { value: litImage },
+    lightImage: { value: lightTarget.texture },
+    lamplight: { value: 0 },
     depthRangeMeters: { value: 1 },
     metersPerArtPixel: { value: 1 },
     worldToView: { value: new THREE.Matrix3() },
@@ -102,6 +139,17 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
     snow: { value: 0 },
     snowColor: { value: toneColor("snow") }
   }
+  const lighting: LightingUniforms = {
+    depthImage: outlineUniforms.depthImage,
+    planeImage: outlineUniforms.planeImage,
+    normalImage: outlineUniforms.normalImage,
+    halfSize: { value: new THREE.Vector2(1, 1) },
+    cameraNear: { value: 0 },
+    depthRangeMeters: outlineUniforms.depthRangeMeters,
+    metersPerArtPixel: outlineUniforms.metersPerArtPixel,
+    worldToView: outlineUniforms.worldToView
+  }
+  let night = 0
   const shadow = new THREE.Color(PALETTE.shadowPurple)
   const rainTone = toneColor("rain")
   const snowTone = toneColor("snow")
@@ -114,6 +162,10 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
         uniform sampler2D colorImage;
         uniform sampler2D normalImage;
         uniform sampler2D depthImage;
+        uniform sampler2D planeImage;
+        uniform sampler2D litImage;
+        uniform sampler2D lightImage;
+        uniform float lamplight;
         uniform float depthRangeMeters;
         uniform float metersPerArtPixel;
         uniform mat3 worldToView;
@@ -124,7 +176,11 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
         uniform vec3 rainColor;
         uniform float snow;
         uniform vec3 snowColor;
-        float depthAt(ivec2 pixel) { return texelFetch(depthImage, pixel, 0).r * depthRangeMeters; }
+        ${PLANE_DEPTH_GLSL}
+        // The sky, where nothing was drawn, lies at the far plane.
+        float depthAt(ivec2 pixel) {
+          return (texelFetch(depthImage, pixel, 0).r < 1.0 ? planeDepthAt(pixel) : 1.0) * depthRangeMeters;
+        }
         vec3 normalAt(ivec2 pixel) { return texelFetch(normalImage, pixel, 0).xyz * 2.0 - 1.0; }
         // A number in [0, 1) from two whole numbers and a salt, the same on every frame.
         float unitOf(int a, int b, uint salt) {
@@ -136,7 +192,53 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
           value ^= value >> 16;
           return float(value) / 4294967296.0;
         }
-        vec3 outlined(vec3 color, ivec2 pixel) {
+        float spreadOf(vec3 color) {
+          return max(max(color.r, color.g), color.b) - min(min(color.r, color.g), color.b);
+        }
+        // The lamplit image marks what shines in its own colour, a lamp, neon or a lit sign, and which of those glow.
+        bool shines(ivec2 pixel) { return texelFetch(litImage, pixel, 0).a < 0.4; }
+        bool glows(ivec2 pixel) { return texelFetch(litImage, pixel, 0).a < 0.125; }
+        // A mix of two colours, held as far from grey as the greyer of the two: the straight way from blue to a warm
+        // colour passes through grey.
+        vec3 held(vec3 from, vec3 to, float share) {
+          vec3 mixed = mix(from, to, share);
+          float middle = (max(max(mixed.r, mixed.g), mixed.b) + min(min(mixed.r, mixed.g), mixed.b)) * 0.5;
+          float scale = max(min(spreadOf(from), spreadOf(to)) / max(spreadOf(mixed), 0.0001), 1.0);
+          return clamp(middle + (mixed - middle) * scale, 0.0, 1.0);
+        }
+        // What the lights near a surface make of it: its own colour, painted as far as the strongest light paints, in
+        // steps of brightness. As night falls it turns from its dusk colour to that.
+        vec3 lamplit(vec3 color, ivec2 pixel) {
+          vec4 own = texelFetch(litImage, pixel, 0);
+          vec4 light = texelFetch(lightImage, pixel, 0);
+          float strength = max(max(light.r, light.g), light.b);
+          if (own.a < 0.75 || strength < ${LAMPLIGHT.faintest.toFixed(2)}) return color;
+          vec3 hue = light.rgb / strength;
+          vec3 weights = vec3(0.2126, 0.7152, 0.0722);
+          vec3 painted = min(hue * (dot(own.rgb, weights) / max(dot(hue, weights), 0.001)), vec3(1.0));
+          float shown = strength > ${LAMPLIGHT.steps[1]?.toFixed(2)} ? ${LAMPLIGHT.shown[2]?.toFixed(2)}
+            : strength > ${LAMPLIGHT.steps[0]?.toFixed(2)} ? ${LAMPLIGHT.shown[1]?.toFixed(2)} : ${LAMPLIGHT.shown[0]?.toFixed(2)};
+          return held(color, held(own.rgb, painted, min(light.a / strength, 1.0)) * shown, lamplight);
+        }
+        // A pixel beside a lamp or neon takes its glow: the brightest such neighbour's colour, deepened.
+        vec3 haloed(vec3 color, ivec2 pixel) {
+          if (shines(pixel)) return color;
+          vec3 glow = vec3(0.0);
+          ivec2 neighbours[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+          for (int index = 0; index < 4; index++) {
+            ivec2 neighbour = pixel + neighbours[index];
+            if (glows(neighbour)) glow = max(glow, texelFetch(colorImage, neighbour, 0).rgb);
+          }
+          float brightest = max(max(glow.r, glow.g), glow.b);
+          if (brightest <= 0.0) return color;
+          float weakest = min(min(glow.r, glow.g), glow.b);
+          vec3 kept = mix(vec3(0.5), vec3(1.0), step(brightest - 0.0001, glow));
+          vec3 deepened = (weakest + (glow - weakest) * kept) * ${HALO.dimmed.toFixed(2)};
+          return mix(color, deepened, ${HALO.share.toFixed(2)} * lamplight);
+        }
+        vec3 outlined(vec3 color, vec3 unlit, ivec2 pixel) {
+          // What shines has a glow around it in place of an outline.
+          if (shines(pixel)) return color;
           float depth = depthAt(pixel);
           vec3 normal = normalAt(pixel);
           vec3 viewNormal = worldToView * normal;
@@ -156,7 +258,8 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
             if (step > -0.5 && dot(normal, neighbourNormal) < 0.9 && dot(viewNormal, offset) < -0.01 &&
                 dot(normal - neighbourNormal, vec3(1.0)) > 0.1) crease = true;
           }
-          if (silhouette) return mix(color, outlineColor, ${OUTLINE_SHARE.toFixed(2)});
+          // A silhouette is drawn on the surface as the night left it: a lamplit one, bright and warm, turned it grey.
+          if (silhouette) return mix(unlit, outlineColor, ${OUTLINE_SHARE.toFixed(2)});
           if (crease) return min(color * ${HIGHLIGHT_LIFT.toFixed(2)}, vec3(1.0));
           return color;
         }
@@ -189,8 +292,13 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
         void main() {
           ivec2 pixel = ivec2(gl_FragCoord.xy);
           vec3 color = texelFetch(colorImage, pixel, 0).rgb;
-          // The sky has no surface to outline: nothing was drawn there, and its normal is only the clear colour.
-          if (texelFetch(depthImage, pixel, 0).r < 1.0) color = outlined(color, pixel);
+          // The sky has no surface to light or outline: nothing was drawn there, and its normal is only the clear colour.
+          if (texelFetch(depthImage, pixel, 0).r < 1.0) {
+            vec3 unlit = color;
+            if (lamplight > 0.0) color = lamplit(color, pixel);
+            color = outlined(color, unlit, pixel);
+          }
+          if (lamplight > 0.0) color = haloed(color, pixel);
           gl_FragColor = vec4(fallen(color, pixel), 1.0);
         }
       `,
@@ -233,6 +341,7 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
       return cssPerArt
     },
     metersPerArtPixel: outlineUniforms.metersPerArtPixel,
+    lighting,
     resize(cssWidth, cssHeight, devicePixelRatio) {
       renderer.setPixelRatio(devicePixelRatio)
       renderer.setSize(cssWidth, cssHeight, false)
@@ -244,7 +353,9 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
       const drawnWidth = artSize.width + 2 * MARGIN_ART_PIXELS
       const drawnHeight = artSize.height + 2 * MARGIN_ART_PIXELS
       sceneTarget.setSize(drawnWidth, drawnHeight)
+      lightTarget.setSize(drawnWidth, drawnHeight)
       outlineTarget.setSize(drawnWidth, drawnHeight)
+      lighting.halfSize.value.set(drawnWidth / 2, drawnHeight / 2)
       upscaleUniforms.devicePixelsPerArtPixel.value = perArtPixel
     },
     fitCamera(camera, metersPerArtPixel) {
@@ -257,8 +368,10 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
       camera.updateProjectionMatrix()
       outlineUniforms.depthRangeMeters.value = camera.far - camera.near
       outlineUniforms.metersPerArtPixel.value = metersPerArtPixel
+      lighting.cameraNear.value = camera.near
     },
-    fall(weather, night, timeSeconds) {
+    fall(weather, nightShare, timeSeconds) {
+      night = nightShare
       outlineUniforms.rain.value = weather.rain
       outlineUniforms.snow.value = weather.snow
       outlineUniforms.fallSeconds.value = timeSeconds
@@ -266,7 +379,7 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
       atNight(outlineUniforms.snowColor.value.copy(snowTone), night * NIGHT_FALL_SHARE)
       atNight(outlineUniforms.outlineColor.value.copy(shadow), night).lerp(fogColor(night, fogged), weather.fog * FOGGED_OUTLINE_SHARE)
     },
-    render(scene, camera, shift) {
+    render(scene, camera, shift, lights) {
       const perArtPixel = upscaleUniforms.devicePixelsPerArtPixel.value
       upscaleUniforms.shiftDevicePixels.value.set(Math.round(shift.x * perArtPixel), Math.round(shift.y * perArtPixel))
       renderer.setRenderTarget(sceneTarget)
@@ -279,6 +392,12 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
         Math.round((origin[12] ?? 0) / metersPerArtPixel),
         Math.round((origin[13] ?? 0) / metersPerArtPixel)
       )
+      // By day the lights add nothing, so they are not drawn.
+      outlineUniforms.lamplight.value = lights === undefined ? 0 : night
+      if (lights !== undefined && night > 0) {
+        renderer.setRenderTarget(lightTarget)
+        renderer.render(lights, camera)
+      }
       renderer.setRenderTarget(outlineTarget)
       renderer.render(outlineScene, quadCamera)
       renderer.setRenderTarget(null)

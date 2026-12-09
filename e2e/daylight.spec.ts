@@ -1,8 +1,10 @@
 import { expect, test } from "@playwright/test"
-import { PALETTE } from "../src/art/palette"
-import { isNeutral, meanColor, meanOfDarkest, type ScreenshotSummary, shoppingStreet } from "./screenshots"
+import { WINDOW_LIGHTS } from "../src/art/tones"
+import { toneColor } from "../src/render/toonMaterial"
+import { countNear, isNeutral, meanColor, meanOfDarkest, type ScreenshotSummary, shoppingStreet } from "./screenshots"
 
-const lit = (summary: ScreenshotSummary): number => summary.colorCounts[PALETTE.windowGlow] ?? 0
+const WINDOW_COLORS = WINDOW_LIGHTS.map((tone) => toneColor(tone).getHex())
+const lit = (summary: ScreenshotSummary): number => countNear(summary, WINDOW_COLORS)
 
 test("the light follows the day in New York: golden at sunset, dark blue with lit windows at night, fewer by dawn", async ({ page }) => {
   test.setTimeout(60_000)
@@ -30,15 +32,16 @@ test("the light follows the day in New York: golden at sunset, dark blue with li
   }
 
   const [noonMean, goldenMean, nightMean] = [meanColor(noon), meanColor(golden), meanColor(night)]
-  // Gold lights only warm faces that face the sun; glass and shade stay as they were, so the whole frame warms by less.
-  expect(goldenMean.r - goldenMean.b, "golden hour is warmer than noon").toBeGreaterThan(noonMean.r - noonMean.b + 5)
+  // Gold warms only sunlit faces; glass, shade and roofs painted silver stay as they were, and a clay roof is redder
+  // than gold to begin with, so the whole frame warms by less.
+  expect(goldenMean.r - goldenMean.b, "golden hour is warmer than noon").toBeGreaterThan(noonMean.r - noonMean.b + 3)
   expect(nightMean.lightness, "night is darker than noon").toBeLessThan(noonMean.lightness * 0.75)
   expect(nightMean.b - nightMean.g, "night leans cool").toBeGreaterThan(noonMean.b - noonMean.g)
   // A deep blue night: blue well above red, and red not far above green, as it is in purple.
   expect(nightMean.b - nightMean.r, "night is blue").toBeGreaterThan(10)
   expect(nightMean.r - nightMean.g, "night is not purple").toBeLessThan(10)
 
-  // Signs and centre lines are the window glow by day too, so lit windows show as how much more of it there is.
+  // Signs and centre lines are the window glow by day too, so lit windows show as how much more of their lights there is.
   const pixels = night.width * night.height
   expect(lit(night) - lit(noon), "lit windows and lamps at night").toBeGreaterThan(pixels * 0.03)
   expect(lit(smallHours) - lit(noon), "a few windows still lit before dawn").toBeGreaterThan(pixels * 0.005)

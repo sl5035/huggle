@@ -5,11 +5,14 @@ import { createFigureBuffer, type Figure } from "./figure"
 import { createRegion, growRegion, inRegion, type Region } from "./region"
 import { createTraffic, type Traffic } from "./traffic"
 import { createWalkers, type Walkers } from "./walkers"
-import { outdoorShare, umbrellaShare, type Weather } from "./weather"
+import { idlerShare, outdoorShare, umbrellaShare, type Weather } from "./weather"
 
 /** Beyond the edge of the view, the streets stay alive this far, so people and cars come in from off screen. */
 export const MARGIN_METERS = 25
-const MOST_FIGURES = 2400
+/** Every figure of a frame: the fullest, a whole map in view at a dry rush hour, draws about seven tenths of this. */
+export const MOST_FIGURES = 6000
+/** Tables, decks and blankets fill sooner than the sidewalks: all are taken once the streets are this busy. */
+const IDLERS_FULL_AT = 0.8
 
 /** What the town is doing this frame, counted for the page and for tests. */
 export interface TownStats {
@@ -62,7 +65,7 @@ export function createTown(plan: TownPlan, seed: number): Town {
       buffer.count = 0
       walkers.draw(buffer, umbrellaShare(weather))
       traffic.draw(buffer)
-      ambient.draw(buffer, timeSeconds, live)
+      ambient.draw(buffer, timeSeconds, live, Math.min(1, busyness / IDLERS_FULL_AT) * idlerShare(weather))
       stats.walkers = walkers.count
       stats.cars = traffic.count
       stats.outside = 0

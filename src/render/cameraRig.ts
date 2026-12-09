@@ -138,8 +138,8 @@ export function createCameraRig(start: { focus: GroundPoint; metersPerArtPixel: 
       const along = target.dot(basis.up) / metersPerArtPixel
       const snappedAcross = Math.round(across)
       const snappedAlong = Math.round(along)
-      // Whole art pixels and a fixed distance alone: panning never moves the camera along its view, so every depth
-      // it draws stays the same to the last bit, and no pixel where two surfaces meet can flicker.
+      // Whole art pixels and a fixed distance alone: panning never moves the camera along its view, so a face's
+      // plane lies as deep in every frame. The depth the GPU works out between its corners does not hold as still.
       camera.position
         .set(0, 0, 0)
         .addScaledVector(basis.right, snappedAcross * metersPerArtPixel)

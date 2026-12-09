@@ -1,4 +1,4 @@
-import { CAT_COATS } from "../art/figures"
+import { CAT_COATS, LOOK_COUNT, SITTER_DROP_METERS } from "../art/figures"
 import type { ToneName } from "../art/tones"
 import type { TownPlan } from "../decor/plan"
 import { addFigure, type FigureBuffer } from "./figure"
@@ -27,7 +27,11 @@ const AMBIENT = {
   skySpanMeters: 1600,
   planeSeconds: 240,
   planeMeters: 150,
-  planeSpeed: 70
+  planeSpeed: 70,
+  /** A fountain throws this many drops, each this long in the air, landing this share of the way to its rim at most. */
+  drops: 20,
+  dropSeconds: 1.9,
+  dropOut: { share: 0.3, farthest: 2.4 }
 } as const
 
 /**
@@ -61,7 +65,8 @@ interface Anchor {
 }
 
 export interface Ambient {
-  draw(buffer: FigureBuffer, timeSeconds: number, live: Region): void
+  /** Adds the frame's small life, and of those who sit and stand about, the share that is out. */
+  draw(buffer: FigureBuffer, timeSeconds: number, live: Region, out: number): void
 }
 
 const fraction = (value: number): number => value - Math.floor(value)
@@ -108,6 +113,22 @@ export function createAmbient(plan: TownPlan, seed: number): Ambient {
     const coat = CAT_COATS[Math.floor((own / AMBIENT.catChance) * CAT_COATS.length)] ?? "trimDark"
     return [anchor(point.x, height, point.z, headingOf(outward.x, outward.z), own / AMBIENT.catChance, coat)]
   })
+  const idlers = plan.idlers.map(({ x, y, z, facing, sits }, index) => ({
+    x,
+    y: sits ? y - SITTER_DROP_METERS : y,
+    z,
+    heading: headingOf(facing.x, facing.z),
+    sits,
+    own: hashUnit(seed, index, 31),
+    look: Math.floor(hashUnit(seed, index, 37) * LOOK_COUNT)
+  }))
+  const fountains = plan.fountains.map(({ x, z, radius, jetMeters }, index) => ({
+    x,
+    z,
+    high: jetMeters,
+    out: Math.min(AMBIENT.dropOut.farthest, radius * AMBIENT.dropOut.share),
+    own: hashUnit(seed, index, 41)
+  }))
   const pathPoints = new Set(network.walkways.flatMap((way) => (way.kind === "path" ? [way.from, way.to] : [])))
   const flocks = [...pathPoints].flatMap((point) => {
     const own = hashUnit(seed, point, 29)
@@ -152,6 +173,36 @@ export function createAmbient(plan: TownPlan, seed: number): Ambient {
       figure.phase = timeSeconds * rate + thing.own * Math.PI * 2
       figure.scale = thing.scale
       figure.tint = thing.tint
+    }
+  }
+
+  /** A fountain plays: drops leave its middle one after another, rise, and fall back into the water all round. */
+  const drawFountains = (buffer: FigureBuffer, timeSeconds: number, live: Region): void => {
+    for (const fountain of fountains) {
+      if (!inRegion(live, fountain.x, fountain.z)) continue
+      for (let drop = 0; drop < AMBIENT.drops; drop++) {
+        const age = fraction(timeSeconds / AMBIENT.dropSeconds + drop / AMBIENT.drops + fountain.own)
+        // Each drop keeps its own way out, a golden angle on from the last, so the ring fills evenly.
+        const angle = drop * 2.4
+        const out = age * fountain.out
+        const height = 4 * fountain.high * age * (1 - age)
+        const figure = addFigure(buffer, "drop", fountain.x + Math.cos(angle) * out, height, fountain.z + Math.sin(angle) * out, angle)
+        if (figure === undefined) return
+        figure.scale = 0.24 + age * 0.22
+      }
+    }
+  }
+
+  /** Those out sit still or stand shifting from foot to foot, glancing about as they talk. */
+  const drawIdlers = (buffer: FigureBuffer, timeSeconds: number, live: Region, out: number): void => {
+    for (const idler of idlers) {
+      if (idler.own >= out || !inRegion(live, idler.x, idler.z)) continue
+      const glance = Math.sin(timeSeconds * 0.45 + idler.own * 40) * (idler.sits ? 0.15 : 0.35)
+      const figure = addFigure(buffer, idler.sits ? "sitter" : "walker", idler.x, idler.y, idler.z, idler.heading + glance)
+      if (figure === undefined) return
+      figure.variant = idler.look % 4
+      figure.look = idler.look
+      figure.phase = idler.sits ? 0 : Math.sin(timeSeconds * 1.1 + idler.own * 50) * 0.3
     }
   }
 
@@ -210,9 +261,11 @@ export function createAmbient(plan: TownPlan, seed: number): Ambient {
   }
 
   return {
-    draw(buffer, timeSeconds, live) {
+    draw(buffer, timeSeconds, live, out) {
+      drawIdlers(buffer, timeSeconds, live, out)
       drawLamps(buffer, timeSeconds, live)
       drawSteam(buffer, timeSeconds, live)
+      drawFountains(buffer, timeSeconds, live)
       drawSwaying(buffer, "flag", flags, 3, timeSeconds, live)
       drawSwaying(buffer, "laundry", laundry, 1.7, timeSeconds, live)
       drawSwaying(buffer, "cat", cats, 0.9, timeSeconds, live)

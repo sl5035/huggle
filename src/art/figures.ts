@@ -1,3 +1,4 @@
+import { LIGHT_LOOKS, type LightLook } from "./lights"
 import type { Corner } from "./models"
 import type { ToneName } from "./tones"
 
@@ -31,6 +32,7 @@ export type FigureKind =
   | "flyingPigeon"
   | "cat"
   | "puff"
+  | "drop"
   | "flag"
   | "laundry"
   | "lamp"
@@ -135,6 +137,9 @@ const CAT: FigureModel = [
 /** One puff of steam, a metre across at the figure's scale. */
 const PUFF: FigureModel = [box(-0.5, 0, -0.5, 0.5, 1, 0.5, "steam")]
 
+/** One drop of a fountain's water, as large, which catches the fountain's light after dark. */
+const DROP: FigureModel = [box(-0.5, 0, -0.5, 0.5, 1, 0.5, "spray")]
+
 /** A flag hanging under a pole that points along +z, rippling strip by strip with the figure's phase. */
 const FLAG: FigureModel = [0, 1, 2, 3].map((strip) =>
   box(-0.03, -1.05, 0.3 + strip * 0.3, 0.03, 0, 0.6 + strip * 0.3, "tint", {
@@ -229,6 +234,7 @@ export const FIGURES: Readonly<Record<FigureKind, readonly FigureModel[]>> = {
   flyingPigeon: [FLYING_PIGEON],
   cat: [CAT],
   puff: [PUFF],
+  drop: [DROP],
   flag: [FLAG],
   laundry: [LAUNDRY],
   lamp: [LAMP],
@@ -238,6 +244,26 @@ export const FIGURES: Readonly<Record<FigureKind, readonly FigureModel[]>> = {
   balloon: [BALLOON],
   plane: [PLANE],
   umbrella: [UMBRELLA]
+}
+
+/** A light a figure carries, at a point in its own metres; one in the figure's tint takes its colour from the figure. */
+export interface FigureLight {
+  at: Corner
+  look: LightLook
+  tinted: boolean
+}
+
+const carLights = (halfLength: number): FigureLight[] => [
+  { at: [0, 0.5, halfLength + 3.4], look: LIGHT_LOOKS.headlights, tinted: false },
+  { at: [0, 0.8, -halfLength - 0.5], look: LIGHT_LOOKS.tailLights, tinted: false }
+]
+
+/** The lights the figures carry after dark: headlights ahead of what drives, tail lights behind, and each signal's lit lamp. */
+export const FIGURE_LIGHTS: Readonly<Partial<Record<FigureKind, readonly FigureLight[]>>> = {
+  car: carLights(2.4),
+  taxi: carLights(2.4),
+  bus: carLights(5.8),
+  lamp: [{ at: [0, 0.14, 0.5], look: LIGHT_LOOKS.signal, tinted: true }]
 }
 
 /** How far above the seat of a bench a sitter's figure stands: its hips sit 0.82 m up its body. */
