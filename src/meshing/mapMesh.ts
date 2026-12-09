@@ -8,7 +8,7 @@ import { createProjection, type GroundPoint, type LonLat } from "../geo/projecti
 import type { MapArea } from "../map/schema"
 import { createRandom } from "../platform/random"
 import { LAMP_GLOW, linearColor, type SurfaceColor, windowGlow } from "./color"
-import { addBlock, addFlatPolygon, addModel, addRibbon, addSign, addSlab, addWall } from "./shapes"
+import { addBlock, addFlatPolygon, addModel, addPitchedRoof, addRibbon, addSign, addSlab, addWall } from "./shapes"
 import { createChunkedBuilder, type MeshArrays } from "./triangles"
 
 /** A rectangle of the ground in scene metres. */
@@ -105,7 +105,10 @@ export function buildMapMesh(area: MapArea, plan: CityPlan, signWords: SignWords
   }
 
   for (const wall of plan.walls) addWall(builder, wall.frame, wall.bottom, wall.top, colorOf(wall.tone))
-  for (const roof of plan.roofs) addFlatPolygon(builder, roof.rings, roof.height, colorOf(roof.tone))
+  for (const roof of plan.roofs) {
+    if (roof.pitch === undefined) addFlatPolygon(builder, roof.rings, roof.height, colorOf(roof.tone))
+    else addPitchedRoof(builder, roof.pitch, roof.height, colorOf(roof.tone), colorOf(roof.pitch.gableTone))
+  }
   for (const block of plan.blocks) addBlock(builder, block, blockColor(block.tone))
   for (const prop of plan.props) addModel(builder, prop, MODELS[prop.model], colorOf)
   for (const sign of plan.signs) addSign(builder, sign, sign.lines ?? [signWords[sign.kind]], colorOf(sign.tone))

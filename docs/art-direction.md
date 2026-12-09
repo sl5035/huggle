@@ -66,6 +66,16 @@ What Huggle avoids:
 7. Something moves in every view, at every zoom.
 8. Every view has a pop of pink or green.
 
+## Regions
+
+A place is built in its region's style, so Tokyo does not look like New York. Each region picks the facades, roofs and street furniture its streets are known for, from a building's floors, footprint, use and the map's building tag. Positions never change: only what stands on them.
+
+- **New York**, the default: brownstones, brick walk-ups with fire escapes, cast-iron fronts and modern towers; flat roofs with water towers; lamp posts, hydrants and hot dog carts; yellow centre lines; traffic on the right.
+- **Japan**: houses under pitched roofs of slate, brown tile or blue tin, with a first-floor balcony; flats with a solid balcony on every floor; shop buildings with vertical signs standing out from the front and water tanks on their roofs; utility poles at the curb carrying a transformer, a lamp and three wires to the next pole, in place of lamp posts; pairs of drink machines against a quarter of the street walls that have room; white centre lines; traffic on the left.
+- **West Africa**: bungalows and storey buildings in pastel walls, under tin roofs in rust, red and blue, most of them hipped; iron grilles over the windows and balconies over the middle bays; water tanks, satellite dishes and laundry on the flat roofs; kiosks under umbrellas at the curb; white centre lines.
+
+A roof is pitched only over a building of three floors or fewer whose outline nearly fills a rectangle 2.5 to 16 m across. It rises 0.6 m for each metre in from the eaves, at most 3.2 m, a little steeper than most, so it reads as a roof at this size.
+
 ## Palette
 
 The palette in `src/art/palette.ts`, started from the brief's. Everything on screen comes from it or is derived from it.
@@ -87,7 +97,7 @@ The brief's lilac sidewalks and violet road were changed to sand and a warm asph
 | shadowPurple | `#5b4a7a` | Shadows and outlines lean toward it |
 | windowGlow | `#ffd27a` | Lit windows and lamps at night |
 
-The tones in `src/art/tones.ts` are derived from it, each a palette colour mixed part of the way toward another as a painter would: a deep brick and a brownstone (brick toward shadow purple), a buff brick (warm brick toward cream), stone (cream toward the road), roofs (the road toward cream, or warm brick toward sand), window glass (sky toward shadow purple), a slate blue for awnings (water toward shadow purple), and the purple-maroon iron that replaces black on fire escapes, railings and doors. Sign letters are cream, deep purple or the window glow. The sky turns toward a sunset pink (accent pink toward the window glow) at golden hour, a night blue (shadow purple a quarter of the way toward water) after dark, and a lavender (sky toward shadow purple) under cloud. Fog is a pale lavender (accent pink toward sky), rain sky toward cream, and snow cream toward sky.
+The tones in `src/art/tones.ts` are derived from it, each a palette colour mixed part of the way toward another as a painter would: a deep brick and a brownstone (brick toward shadow purple), a buff brick (warm brick toward cream), stone (cream toward the road), roofs (the road toward cream, or warm brick toward sand), window glass (sky toward shadow purple), a slate blue for awnings (water toward shadow purple), and the purple-maroon iron that replaces black on fire escapes, railings, doors, window grilles and wires. Pitched roofs are slate (water toward shadow purple), brown tile (warm brick toward shadow purple), or tin in rust, red and blue (warm brick, brick red and water, each a little toward shadow purple), and a lemon wall is the window glow toward cream. Sign letters are cream, deep purple or the window glow. The sky turns toward a sunset pink (accent pink toward the window glow) at golden hour, a night blue (shadow purple a quarter of the way toward water) after dark, and a lavender (sky toward shadow purple) under cloud. Fog is a pale lavender (accent pink toward sky), rain sky toward cream, and snow cream toward sky.
 
 Skin is warm brick mixed toward cream for lighter skin, and warm brick or brick red mixed toward shadow purple for deeper skin; dark hair is shadow purple warmed with brick, and silver hair leans lavender, since a near-white mixed toward sky turned grey. Shirts come in the awning, flower and sky colours, trousers the slate, wood and deep purple tones, so a crowd reads as many colours at once.
 

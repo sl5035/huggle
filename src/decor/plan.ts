@@ -33,10 +33,28 @@ export interface WallBlock {
   tone: ToneName
 }
 
+/**
+ * A pitched roof on walls standing on a rectangle: its middle, a unit vector along its ridge, half the walls' length and
+ * width, how far the ridge rises over them and the eaves reach past them, and whether its ends are hipped or gables.
+ */
+export interface PitchedRoof {
+  centre: GroundPoint
+  along: GroundPoint
+  halfLength: number
+  halfWidth: number
+  rise: number
+  eave: number
+  hip: boolean
+  /** The colour of a gable end: the wall's own. */
+  gableTone: ToneName
+}
+
+/** A roof over rings at a height: flat, or pitched over the rectangle the rings nearly fill. */
 export interface RoofPiece {
   rings: GroundPoint[][]
   height: number
   tone: ToneName
+  pitch?: PitchedRoof
 }
 
 /** A model with its base at (x, y, z) and its front toward front, a unit vector on the ground. */

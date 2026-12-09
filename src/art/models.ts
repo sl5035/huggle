@@ -167,6 +167,73 @@ export const MODELS = {
     box(-0.22, 2.55, -0.2, 0.22, 3.6, 0.16, "iron"),
     box(-0.3, 3.6, -0.3, 0.3, 3.68, 0.3, "iron")
   ],
+  // A concrete pole at the curb carrying the wires, a transformer, and a lamp over the street, as Japan's streets have.
+  utilityPole: [
+    box(-0.14, 0, -0.14, 0.14, 7.4, 0.14, "wallStone"),
+    box(-0.07, 6.8, -0.95, 0.07, 6.94, 0.95, "iron"),
+    box(-0.04, 6.94, -0.95, 0.04, 7.1, -0.85, "trim"),
+    box(-0.04, 6.94, 0.85, 0.04, 7.1, 0.95, "trim"),
+    box(-0.3, 5.2, -0.62, 0.3, 6.0, -0.14, "metal"),
+    box(-0.05, 4.3, 0.14, 0.05, 4.4, 1.0, "iron"),
+    box(-0.18, 4.08, 0.78, 0.18, 4.3, 1.14, "lampGlow")
+  ],
+  // Two drink machines side by side against a wall, their fronts lit after dark.
+  vendingMachine: [
+    box(-0.95, 0, 0, -0.05, 1.83, 0.72, "trim"),
+    box(0.05, 0, 0, 0.95, 1.83, 0.72, "awningRed"),
+    box(-0.85, 0.95, 0.72, -0.15, 1.62, 0.74, "glassShop"),
+    box(0.15, 0.95, 0.72, 0.85, 1.62, 0.74, "glassShop"),
+    box(-0.7, 0.22, 0.72, -0.3, 0.42, 0.74, "trimDark"),
+    box(0.3, 0.22, 0.72, 0.7, 0.42, 0.74, "trimDark")
+  ],
+  // A panel water tank on a steel stand, on the flat roofs of Japan's shop buildings and flats.
+  roofTank: [
+    box(-1.0, 0, -0.7, -0.88, 0.7, -0.58, "iron"),
+    box(0.88, 0, -0.7, 1.0, 0.7, -0.58, "iron"),
+    box(-1.0, 0, 0.58, -0.88, 0.7, 0.7, "iron"),
+    box(0.88, 0, 0.58, 1.0, 0.7, 0.7, "iron"),
+    box(-1.1, 0.7, -0.8, 1.1, 2.2, 0.8, "wallModern"),
+    box(-1.12, 1.42, -0.82, 1.12, 1.5, 0.82, "trim"),
+    box(-1.14, 2.2, -0.84, 1.14, 2.3, 0.84, "trim"),
+    box(0.9, 0.7, 0.8, 1.0, 2.3, 0.88, "iron")
+  ],
+  // A plastic water tank on an iron stand, as on roofs across Lagos, in dark plastic or blue.
+  polyTank: [
+    box(-0.6, 0, -0.6, -0.5, 1.2, -0.5, "iron"),
+    box(0.5, 0, -0.6, 0.6, 1.2, -0.5, "iron"),
+    box(-0.6, 0, 0.5, -0.5, 1.2, 0.6, "iron"),
+    box(0.5, 0, 0.5, 0.6, 1.2, 0.6, "iron"),
+    box(-0.7, 1.2, -0.7, 0.7, 1.28, 0.7, "iron"),
+    box(-0.72, 1.28, -0.42, 0.72, 2.7, 0.42, "tankDark"),
+    box(-0.42, 1.28, -0.72, 0.42, 2.7, 0.72, "tankDark"),
+    box(-0.3, 2.7, -0.3, 0.3, 2.86, 0.3, "tankDark")
+  ],
+  polyTankBlue: [
+    box(-0.6, 0, -0.6, -0.5, 1.2, -0.5, "iron"),
+    box(0.5, 0, -0.6, 0.6, 1.2, -0.5, "iron"),
+    box(-0.6, 0, 0.5, -0.5, 1.2, 0.6, "iron"),
+    box(0.5, 0, 0.5, 0.6, 1.2, 0.6, "iron"),
+    box(-0.7, 1.2, -0.7, 0.7, 1.28, 0.7, "iron"),
+    box(-0.72, 1.28, -0.42, 0.72, 2.7, 0.42, "tankBlue"),
+    box(-0.42, 1.28, -0.72, 0.42, 2.7, 0.72, "tankBlue"),
+    box(-0.3, 2.7, -0.3, 0.3, 2.86, 0.3, "trim")
+  ],
+  satelliteDish: [
+    box(-0.06, 0, -0.06, 0.06, 0.7, 0.06, "iron"),
+    box(-0.5, 0.6, 0, 0.5, 1.5, 0.1, "trim"),
+    box(-0.03, 1.02, 0.1, 0.03, 1.08, 0.66, "iron"),
+    box(-0.07, 0.98, 0.6, 0.07, 1.12, 0.72, "trimDark")
+  ],
+  // A roadside stall under a big umbrella, selling snacks, drinks and phone credit.
+  kiosk: [
+    box(-0.8, 0, -0.5, 0.8, 1.0, 0.5, "tankBlue"),
+    box(-0.86, 1.0, -0.56, 0.86, 1.08, 0.56, "woodLight"),
+    box(-0.7, 1.08, -0.4, -0.25, 1.36, 0.0, "fruitOrange"),
+    box(-0.15, 1.08, -0.4, 0.3, 1.3, 0.0, "flowerYellow"),
+    box(0.4, 1.08, -0.4, 0.75, 1.44, 0.0, "flowerRed"),
+    box(-0.04, 1.08, 0.3, 0.04, 2.3, 0.38, "iron"),
+    ...umbrella(1.25, 2.3, 2.45, "awningRed", "awningCream")
+  ],
   // Two posts and a line on a roof; the washing on it is drawn with the life of the streets.
   laundryLine: [
     box(-1.8, 0, -0.06, -1.66, 1.9, 0.06, "wood"),

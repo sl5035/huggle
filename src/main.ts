@@ -122,7 +122,7 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
     worker.terminate()
   }
   const signWords = Object.fromEntries(SIGN_KINDS.map((kind) => [kind, t(`sign.${kind}`)])) as MapRequest["signWords"]
-  worker.postMessage({ url: mapUrl, signWords, origin: place.origin } satisfies MapRequest)
+  worker.postMessage({ url: mapUrl, signWords, origin: place.origin, region: place.region } satisfies MapRequest)
 
   startFrameLoop(clock, (timeMs) => {
     const shift = rig.update(timeMs)

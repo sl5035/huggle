@@ -1,5 +1,6 @@
 import type { ModelName } from "../art/models"
 import type { ToneName } from "../art/tones"
+import type { PlaceRegion } from "../geo/places"
 import type { GroundPoint } from "../geo/projection"
 import type { Random } from "../platform/random"
 import { distanceToRings, extentOf, onWall, pointInRings } from "./ground"
@@ -19,16 +20,47 @@ export function squashedHeight(heightMeters: number): number {
   return SQUASH_METERS * Math.log1p(heightMeters / SQUASH_METERS)
 }
 
-export type FacadeStyle = "brownstone" | "walkUp" | "castIron" | "modern"
+/**
+ * New York's brownstones, walk-ups and cast-iron fronts; Japan's houses, flats and shop buildings; West Africa's
+ * bungalows and storey buildings.
+ */
+export type FacadeStyle = "brownstone" | "walkUp" | "castIron" | "modern" | "house" | "mansion" | "shophouse" | "bungalow" | "storey"
 
-/** A facade style from age and height, with a roll in [0, 1) to vary neighbours of the same age. */
-export function facadeStyle(heightMeters: number, yearBuilt: number | undefined, roll: number): FacadeStyle {
-  const year = yearBuilt ?? 1910
-  if (year >= 1950 || heightMeters > 45) return "modern"
-  if (year < 1900 && heightMeters <= 17) return roll < 0.7 ? "brownstone" : "walkUp"
-  if (year < 1915 && heightMeters > 22) return roll < 0.55 ? "castIron" : "walkUp"
+/** What a building's style is chosen from. */
+export interface BuildingFacts {
+  heightMeters: number
+  yearBuilt: number | undefined
+  floors: number
+  floorSquareMeters: number
+  /** OpenStreetMap's building tag, such as house or apartments. */
+  kind: string | undefined
+  hasShop: boolean
+}
+
+/** A facade style for the region from a building's age, height, size and use, with a roll in [0, 1) to vary neighbours alike. */
+export function facadeStyle(region: PlaceRegion, facts: BuildingFacts, roll: number): FacadeStyle {
+  if (region === "japan") return japaneseStyle(facts, roll)
+  if (region === "westAfrica") return facts.floors >= 6 ? "modern" : facts.floors <= 1 ? "bungalow" : "storey"
+  const year = facts.yearBuilt ?? 1910
+  if (year >= 1950 || facts.heightMeters > 45) return "modern"
+  if (year < 1900 && facts.heightMeters <= 17) return roll < 0.7 ? "brownstone" : "walkUp"
+  if (year < 1915 && facts.heightMeters > 22) return roll < 0.55 ? "castIron" : "walkUp"
   return roll < 0.8 ? "walkUp" : "castIron"
 }
+
+function japaneseStyle({ heightMeters, floors, floorSquareMeters, kind, hasShop }: BuildingFacts, roll: number): FacadeStyle {
+  if (floors >= 8 || heightMeters > 25) return "modern"
+  if (hasShop || kind === "retail" || kind === "commercial") return "shophouse"
+  if (kind === "apartments" || floors >= 4) return "mansion"
+  if (floorSquareMeters <= 200) return "house"
+  return roll < 0.5 ? "mansion" : "shophouse"
+}
+
+/**
+ * Where a style puts balconies on its fronts: none, a full-width one on every upper floor, one over the middle bays, or
+ * one on the first floor up.
+ */
+type Balconies = "none" | "everyFloor" | "middleBays" | "firstFloor"
 
 interface StyleRules {
   walls: readonly ToneName[]
@@ -37,7 +69,18 @@ interface StyleRules {
   windowShare: number
   windowTall: readonly [number, number]
   sills: boolean
+  balconies: Balconies
+  /** Iron bars over every window. */
+  grilles: boolean
+  /** A sign board standing out from the front, lettered top to bottom. */
+  projectingSign: boolean
+  /** The colours of a pitched roof, where the building is low and its outline nearly a rectangle, and how often it is hipped. */
+  pitched: { tones: readonly ToneName[]; hipShare: number } | undefined
 }
+
+const NEW_YORK = { balconies: "none", grilles: false, projectingSign: false, pitched: undefined } as const
+const PASTEL_WALLS: readonly ToneName[] = ["wallCream", "wallMint", "wallPink", "wallLemon", "wallSalmon", "wallModern", "wallBuff"]
+const TIN_ROOFS: readonly ToneName[] = ["roofTinRust", "roofTinRust", "roofTinRed", "roofTinBlue", "metal"]
 
 const STYLE_RULES: Readonly<Record<FacadeStyle, StyleRules>> = {
   brownstone: {
@@ -46,7 +89,8 @@ const STYLE_RULES: Readonly<Record<FacadeStyle, StyleRules>> = {
     bayMeters: 2.3,
     windowShare: 0.46,
     windowTall: [0.26, 0.86],
-    sills: true
+    sills: true,
+    ...NEW_YORK
   },
   walkUp: {
     walls: ["wallBrick", "wallDeepBrick", "wallSalmon", "wallBuff", "wallBrick", "wallCream"],
@@ -54,7 +98,8 @@ const STYLE_RULES: Readonly<Record<FacadeStyle, StyleRules>> = {
     bayMeters: 2.4,
     windowShare: 0.44,
     windowTall: [0.28, 0.84],
-    sills: true
+    sills: true,
+    ...NEW_YORK
   },
   castIron: {
     walls: ["wallCream", "wallStone", "wallBuff", "wallMint"],
@@ -62,7 +107,8 @@ const STYLE_RULES: Readonly<Record<FacadeStyle, StyleRules>> = {
     bayMeters: 2.8,
     windowShare: 0.62,
     windowTall: [0.18, 0.88],
-    sills: true
+    sills: true,
+    ...NEW_YORK
   },
   modern: {
     walls: ["wallModern", "wallStone", "wallBuff", "wallCream"],
@@ -70,7 +116,68 @@ const STYLE_RULES: Readonly<Record<FacadeStyle, StyleRules>> = {
     bayMeters: 2.1,
     windowShare: 0.8,
     windowTall: [0.22, 0.86],
-    sills: false
+    sills: false,
+    ...NEW_YORK
+  },
+  house: {
+    walls: ["wallCream", "wallBuff", "wallStone", "wallModern", "wallMint", "wallCream"],
+    cornices: [],
+    bayMeters: 2.6,
+    windowShare: 0.42,
+    windowTall: [0.3, 0.78],
+    sills: false,
+    balconies: "firstFloor",
+    grilles: false,
+    projectingSign: false,
+    pitched: { tones: ["roofSlate", "roofSlate", "roofTileBrown", "roofTinBlue"], hipShare: 0.3 }
+  },
+  mansion: {
+    walls: ["wallCream", "wallStone", "wallBuff", "wallPink", "wallCream"],
+    cornices: [],
+    bayMeters: 3.0,
+    windowShare: 0.6,
+    windowTall: [0.2, 0.8],
+    sills: false,
+    balconies: "everyFloor",
+    grilles: false,
+    projectingSign: false,
+    pitched: undefined
+  },
+  shophouse: {
+    walls: ["wallStone", "wallCream", "wallBuff", "wallPink", "wallModern", "wallMint"],
+    cornices: [],
+    bayMeters: 3.2,
+    windowShare: 0.82,
+    windowTall: [0.25, 0.8],
+    sills: false,
+    balconies: "none",
+    grilles: false,
+    projectingSign: true,
+    pitched: undefined
+  },
+  bungalow: {
+    walls: PASTEL_WALLS,
+    cornices: [],
+    bayMeters: 2.6,
+    windowShare: 0.4,
+    windowTall: [0.3, 0.75],
+    sills: true,
+    balconies: "none",
+    grilles: true,
+    projectingSign: false,
+    pitched: { tones: TIN_ROOFS, hipShare: 0.8 }
+  },
+  storey: {
+    walls: PASTEL_WALLS,
+    cornices: ["trim"],
+    bayMeters: 2.8,
+    windowShare: 0.42,
+    windowTall: [0.28, 0.78],
+    sills: true,
+    balconies: "middleBays",
+    grilles: true,
+    projectingSign: false,
+    pitched: { tones: TIN_ROOFS, hipShare: 0.8 }
   }
 }
 
@@ -85,19 +192,26 @@ export interface FacadeLook {
   trim: ToneName
   cornice: ToneName | undefined
   roof: ToneName
+  /** The pitched roof it takes where its style has one and its shape allows. */
+  pitched: { tone: ToneName; hip: boolean } | undefined
 }
 
 export function facadeLook(style: FacadeStyle, random: Random): FacadeLook {
   const rules = STYLE_RULES[style]
   const wall = pick(rules.walls, random) ?? "wallBrick"
-  const light = wall === "wallCream" || wall === "wallStone" || wall === "wallBuff"
-  return {
+  const light = wall === "wallCream" || wall === "wallStone" || wall === "wallBuff" || wall === "wallLemon"
+  const look: FacadeLook = {
     style,
     wall,
     trim: light ? "trimDark" : "trim",
     cornice: pick(rules.cornices, random),
-    roof: random.next() < 0.75 ? "roof" : "roofWarm"
+    roof: random.next() < 0.75 ? "roof" : "roofWarm",
+    pitched: undefined
   }
+  if (rules.pitched !== undefined) {
+    look.pitched = { tone: pick(rules.pitched.tones, random) ?? "roofSlate", hip: random.next() < rules.pitched.hipShare }
+  }
+  return look
 }
 
 /** Where the floors of a building are drawn: the ground floor's top, and the storeys stacked above it. */
@@ -219,6 +333,87 @@ function addStoop(blocks: WallBlock[], frame: WallFrame, centre: number, doorBot
   }
 }
 
+/** Iron bars over a window: three upright and one across, each about an art pixel wide. */
+function addGrille(blocks: WallBlock[], frame: WallFrame, centre: number, width: number, bottom: number, top: number): void {
+  for (const share of [-0.27, 0, 0.27]) {
+    const along = centre + share * width
+    blocks.push({ frame, along: [along - 0.06, along + 0.06], height: [bottom, top], out: [0.06, 0.1], tone: "iron" })
+  }
+  const middle = (bottom + top) / 2
+  blocks.push({
+    frame,
+    along: [centre - width / 2, centre + width / 2],
+    height: [middle - 0.06, middle + 0.06],
+    out: [0.06, 0.1],
+    tone: "iron"
+  })
+}
+
+/** A balcony from one point along a wall to another at a floor: a slab, and an iron railing or a solid front. */
+function addBalcony(
+  blocks: WallBlock[],
+  frame: WallFrame,
+  [from, to]: readonly [number, number],
+  floor: number,
+  solid: ToneName | undefined
+): void {
+  blocks.push({ frame, along: [from, to], height: [floor - 0.14, floor], out: [0, 0.95], tone: "wallStone" })
+  if (solid !== undefined) {
+    blocks.push({ frame, along: [from, to], height: [floor, floor + 0.95], out: [0.88, 0.95], tone: solid })
+    return
+  }
+  blocks.push({ frame, along: [from, to], height: [floor + 0.85, floor + 0.97], out: [0.85, 0.95], tone: "iron" })
+  const posts = Math.max(2, Math.round((to - from) / 0.9) + 1)
+  for (let post = 0; post < posts; post++) {
+    const along = from + ((to - from - 0.1) * post) / (posts - 1)
+    blocks.push({ frame, along: [along, along + 0.1], height: [floor, floor + 0.85], out: [0.85, 0.95], tone: "iron" })
+  }
+}
+
+function addBalconies(
+  blocks: WallBlock[],
+  frame: WallFrame,
+  rules: StyleRules,
+  storeys: Storeys,
+  bayWidth: number,
+  look: FacadeLook
+): void {
+  if (rules.balconies === "none" || storeys.upperCount === 0 || frame.length < 4) return
+  const middle = frame.length / 2
+  const half = Math.min(frame.length / 2 - 0.3, Math.max(1.2, bayWidth * 0.6))
+  const span: readonly [number, number] =
+    rules.balconies === "everyFloor"
+      ? [0.3, frame.length - 0.3]
+      : rules.balconies === "firstFloor"
+        ? [frame.length * 0.2, frame.length * 0.8]
+        : [middle - half, middle + half]
+  const floors = rules.balconies === "firstFloor" ? 1 : storeys.upperCount
+  for (let storey = 0; storey < floors; storey++) {
+    addBalcony(
+      blocks,
+      frame,
+      span,
+      storeys.groundTop + storey * storeys.upperHeight,
+      rules.balconies === "everyFloor" ? look.trim : undefined
+    )
+  }
+}
+
+/** A sign board standing out from a front above the ground floor, its marks running top to bottom on both faces. */
+function addProjectingSign(blocks: WallBlock[], frame: WallFrame, storeys: Storeys, drawnHeight: number, random: Random): void {
+  const along = Math.min(0.8, frame.length * 0.15)
+  const bottom = storeys.groundTop + 0.3
+  const top = Math.min(drawnHeight - 0.4, bottom + 3.2)
+  if (top - bottom < 1.2) return
+  const tone = pick(["signPink", "signGreen", "signCream", "signDeep"] as const, random) ?? "signDeep"
+  const letter = tone === "signCream" ? "letterDeep" : "letterCream"
+  blocks.push({ frame, along: [along, along + 0.16], height: [bottom, top], out: [0.25, 1.05], tone })
+  for (let mark = top - 0.2; mark - 0.3 > bottom + 0.1; mark -= 0.45) {
+    const inset = 0.08 + random.next() * 0.12
+    blocks.push({ frame, along: [along - 0.02, along + 0.18], height: [mark - 0.3, mark], out: [0.33 + inset, 0.97 - inset], tone: letter })
+  }
+}
+
 /** Windows, doors, trim and wall clutter for one wall of a building, as wide as the wall and as tall as the building. */
 export function facadeParts(use: WallUse, look: FacadeLook, storeys: Storeys, drawnHeight: number, random: Random): FacadeParts {
   const { frame, isFront, taken } = use
@@ -240,6 +435,7 @@ export function facadeParts(use: WallUse, look: FacadeLook, storeys: Storeys, dr
     for (let bay = 0; bay < bays; bay++) {
       const centre = (bay + 0.5) * bayWidth
       addWindow(blocks, frame, centre, windowWidth, bottom, top, look)
+      if (rules.grilles) addGrille(blocks, frame, centre, windowWidth, bottom, top)
       const roll = random.next()
       const sill = onWall(frame, centre)
       if (look.style !== "brownstone" && roll < 0.12) {
@@ -268,7 +464,12 @@ export function facadeParts(use: WallUse, look: FacadeLook, storeys: Storeys, dr
       doors.push({ point: onWall(frame, centre, stoop ? STOOP_STEPS * STOOP_STEP_METERS + 0.5 : 0.6), outward: frame.outward, shop: false })
     } else if (storeys.groundTop > 2.4) {
       addWindow(blocks, frame, centre, windowWidth, 1.0, storeys.groundTop - 0.6, look)
+      if (rules.grilles) addGrille(blocks, frame, centre, windowWidth, 1.0, storeys.groundTop - 0.6)
     }
+  }
+  if (isFront) addBalconies(blocks, frame, rules, storeys, bayWidth, look)
+  if (isFront && rules.projectingSign && storeys.upperCount > 0 && frame.length >= 4) {
+    addProjectingSign(blocks, frame, storeys, drawnHeight, random)
   }
 
   if (isFront && look.cornice !== undefined) {
@@ -325,9 +526,16 @@ export function roofProps(
   if ((style === "walkUp" || style === "castIron") && height >= 9 && roofArea >= 70 && random.next() < 0.5) {
     wanted.push({ model: "waterTower", margin: 2.0 })
   }
+  if ((style === "shophouse" || style === "mansion") && roofArea >= 30 && random.next() < 0.6) {
+    wanted.push({ model: "roofTank", margin: 1.6 })
+  }
+  if (style === "storey" && roofArea >= 20 && random.next() < 0.75) {
+    wanted.push({ model: random.next() < 0.6 ? "polyTank" : "polyTankBlue", margin: 1.0 })
+  }
+  if (style === "storey" && random.next() < 0.45) wanted.push({ model: "satelliteDish", margin: 0.8 })
   if (floors >= 4 && roofArea >= 40 && random.next() < 0.6) wanted.push({ model: "bulkhead", margin: 1.8 })
   if (roofArea >= 45 && random.next() < 0.12) wanted.push({ model: "roofGarden", margin: 2.4 })
-  if ((style === "walkUp" || style === "brownstone") && roofArea >= 50 && random.next() < 0.2)
+  if ((style === "walkUp" || style === "brownstone" || style === "storey") && roofArea >= 50 && random.next() < 0.2)
     wanted.push({ model: "laundryLine", margin: 2.2 })
   if (style === "brownstone") {
     wanted.push({ model: "chimney", margin: 0.6 })

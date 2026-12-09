@@ -7,6 +7,7 @@ import {
   roofProps,
   squashedHeight,
   storeysOf,
+  type BuildingFacts,
   type FacadeLook
 } from "../../src/decor/buildings"
 import { pointInRings } from "../../src/decor/ground"
@@ -15,7 +16,9 @@ import { createRandom } from "../../src/platform/random"
 
 /** A wall 12 m long running east, facing south. */
 const WALL: WallFrame = { from: { x: 0, z: 0 }, to: { x: 12, z: 0 }, length: 12, along: { x: 1, z: 0 }, outward: { x: 0, z: 1 } }
-const WALK_UP: FacadeLook = { style: "walkUp", wall: "wallBrick", trim: "trim", cornice: "trim", roof: "roof" }
+const WALK_UP: FacadeLook = { style: "walkUp", wall: "wallBrick", trim: "trim", cornice: "trim", roof: "roof", pitched: undefined }
+/** A building of three floors with no shop, from no particular year: the facts each case below changes one or two of. */
+const FACTS: BuildingFacts = { heightMeters: 10, yearBuilt: undefined, floors: 3, floorSquareMeters: 120, kind: undefined, hasShop: false }
 
 describe("squashedHeight", () => {
   it("keeps low buildings near their height and shortens tall ones much more", () => {
@@ -37,8 +40,34 @@ describe("facadeStyle", () => {
     [15, undefined, 0.1, "walkUp"],
     [20, 1962, 0.1, "modern"],
     [60, 1910, 0.1, "modern"]
-  ] as const)("calls a %i m building from %s with a roll of %f a %s", (height, year, roll, style) => {
-    expect(facadeStyle(height, year, roll)).toBe(style)
+  ] as const)("calls a %i m building in New York from %s with a roll of %f a %s", (heightMeters, yearBuilt, roll, style) => {
+    expect(facadeStyle("newYork", { ...FACTS, heightMeters, yearBuilt }, roll)).toBe(style)
+  })
+
+  it.each([
+    [{ floors: 2, floorSquareMeters: 90 }, "house"],
+    [{ floors: 3, floorSquareMeters: 150, hasShop: true }, "shophouse"],
+    [{ floors: 2, floorSquareMeters: 90, kind: "retail" }, "shophouse"],
+    [{ floors: 3, floorSquareMeters: 150, kind: "apartments" }, "mansion"],
+    [{ floors: 5, floorSquareMeters: 150 }, "mansion"],
+    [{ floors: 9, heightMeters: 30 }, "modern"]
+  ] as const)("calls a building in Japan with %o a %s", (facts, style) => {
+    expect(facadeStyle("japan", { ...FACTS, ...facts }, 0.1)).toBe(style)
+  })
+
+  it.each([
+    [1, "bungalow"],
+    [2, "storey"],
+    [4, "storey"],
+    [7, "modern"]
+  ] as const)("calls a building of %i floors in West Africa a %s", (floors, style) => {
+    expect(facadeStyle("westAfrica", { ...FACTS, floors }, 0.1)).toBe(style)
+  })
+
+  it("keeps New York's styles for New York whatever its use", () => {
+    for (const kind of ["house", "apartments", "retail"]) {
+      expect(facadeStyle("newYork", { ...FACTS, kind, hasShop: true, floors: 1, floorSquareMeters: 60 }, 0.1)).toBe("walkUp")
+    }
   })
 })
 

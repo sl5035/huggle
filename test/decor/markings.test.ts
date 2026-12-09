@@ -38,7 +38,7 @@ const ARMS = [
 ]
 
 describe("roadMarkings", () => {
-  const paint = roadMarkings(CROSSING)
+  const paint = roadMarkings(CROSSING, "paintYellow")
 
   it("paints a crosswalk on every arm of a crossing, 7 stripes across a 10 m street, 6 to 9.5 m out from the middle", () => {
     for (const arm of ARMS) {
@@ -69,30 +69,42 @@ describe("roadMarkings", () => {
   })
 
   it("dashes a street with no crossing from end to end, and paints no crosswalk on it", () => {
-    const alone = roadMarkings([street(RESIDENTIAL, { x: -90, z: 0 }, { x: 90, z: 0 })])
+    const alone = roadMarkings([street(RESIDENTIAL, { x: -90, z: 0 }, { x: 90, z: 0 })], "paintYellow")
     expect(crosswalks(alone)).toEqual([])
     expect(centreLines(alone)).toHaveLength(30)
   })
 
+  it("dashes the centre line in the tone it is given", () => {
+    const white = roadMarkings([street(RESIDENTIAL, { x: -90, z: 0 }, { x: 90, z: 0 })], "paintWhite")
+    expect(white).toHaveLength(30)
+    expect(white.every(({ tone }) => tone === "paintWhite")).toBe(true)
+  })
+
   it("paints three crosswalks where a street ends against another", () => {
-    const tee = roadMarkings([
-      street(RESIDENTIAL, { x: -60, z: 0 }, { x: 0, z: 0 }, { x: 60, z: 0 }),
-      street(RESIDENTIAL, { x: 0, z: 0 }, { x: 0, z: 60 })
-    ])
+    const tee = roadMarkings(
+      [street(RESIDENTIAL, { x: -60, z: 0 }, { x: 0, z: 0 }, { x: 60, z: 0 }), street(RESIDENTIAL, { x: 0, z: 0 }, { x: 0, z: 60 })],
+      "paintYellow"
+    )
     expect(crosswalks(tee)).toHaveLength(21)
     expect(onArm(crosswalks(tee), { x: 0, z: -1 })).toEqual([])
   })
 
   it("paints no crosswalk where one street only turns into the next", () => {
-    const bend = roadMarkings([street(RESIDENTIAL, { x: -60, z: 0 }, { x: 0, z: 0 }), street(RESIDENTIAL, { x: 0, z: 0 }, { x: 0, z: 60 })])
+    const bend = roadMarkings(
+      [street(RESIDENTIAL, { x: -60, z: 0 }, { x: 0, z: 0 }), street(RESIDENTIAL, { x: 0, z: 0 }, { x: 0, z: 60 })],
+      "paintYellow"
+    )
     expect(crosswalks(bend)).toEqual([])
   })
 
   it("steps a crosswalk out past the edge of the wider street it crosses, and spans its own street's width", () => {
-    const mixed = roadMarkings([
-      street(SECONDARY, { x: -60, z: 0 }, { x: 0, z: 0 }, { x: 60, z: 0 }),
-      street(RESIDENTIAL, { x: 0, z: -60 }, { x: 0, z: 0 }, { x: 0, z: 60 })
-    ])
+    const mixed = roadMarkings(
+      [
+        street(SECONDARY, { x: -60, z: 0 }, { x: 0, z: 0 }, { x: 60, z: 0 }),
+        street(RESIDENTIAL, { x: 0, z: -60 }, { x: 0, z: 0 }, { x: 0, z: 60 })
+      ],
+      "paintYellow"
+    )
     const acrossResidential = onArm(crosswalks(mixed), { x: 0, z: 1 })
     const acrossSecondary = onArm(crosswalks(mixed), { x: 1, z: 0 })
     expect(acrossResidential).toHaveLength(7)
@@ -102,11 +114,14 @@ describe("roadMarkings", () => {
   })
 
   it("leaves out a crosswalk where the next crossing is too close for one", () => {
-    const close = roadMarkings([
-      street(RESIDENTIAL, { x: -60, z: 0 }, { x: 0, z: 0 }, { x: 6, z: 0 }, { x: 60, z: 0 }),
-      street(RESIDENTIAL, { x: 0, z: -60 }, { x: 0, z: 0 }, { x: 0, z: 60 }),
-      street(RESIDENTIAL, { x: 6, z: -60 }, { x: 6, z: 0 }, { x: 6, z: 60 })
-    ])
+    const close = roadMarkings(
+      [
+        street(RESIDENTIAL, { x: -60, z: 0 }, { x: 0, z: 0 }, { x: 6, z: 0 }, { x: 60, z: 0 }),
+        street(RESIDENTIAL, { x: 0, z: -60 }, { x: 0, z: 0 }, { x: 0, z: 60 }),
+        street(RESIDENTIAL, { x: 6, z: -60 }, { x: 6, z: 0 }, { x: 6, z: 60 })
+      ],
+      "paintYellow"
+    )
     expect(crosswalks(close)).toHaveLength(6 * 7)
     const between = crosswalks(close).filter((stripe) => {
       const { x, z } = middleOf(stripe)
@@ -140,7 +155,8 @@ describe("road markings in the city plan", () => {
           { x: -40, z: 40 }
         ])
       ]),
-      WASHINGTON_SQUARE_ARCH
+      WASHINGTON_SQUARE_ARCH,
+      "newYork"
     )
     expect(crosswalks(plan.paint)).toHaveLength(21)
     expect(crosswalks(plan.paint).every((stripe) => Math.abs(middleOf(stripe).x) < 10)).toBe(true)
