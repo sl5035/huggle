@@ -43,13 +43,13 @@ export function wallFrames(ring: readonly GroundPoint[], isHole: boolean): WallF
 
 /**
  * A ring with each edge moved in, square to itself, by offsetOf(from, to) metres, and each corner where its two moved
- * edges meet. A ring that this would turn inside out, or bend too sharply to follow, is left as it was.
+ * edges meet; undefined when this would turn it inside out, bend too sharply to follow, or take over half its area.
  */
 export function pullBack(
   ring: readonly GroundPoint[],
   isHole: boolean,
   offsetOf: (from: GroundPoint, to: GroundPoint) => number
-): GroundPoint[] {
+): GroundPoint[] | undefined {
   const count = ring.length - 1
   const outsideOnRight = twiceSignedArea(ring) > 0 !== isHole
   const edges = Array.from({ length: count }, (_, index) => {
@@ -67,7 +67,7 @@ export function pullBack(
     const point = ring[index] as GroundPoint
     const before = edges[(index + count - 1) % count]
     const after = edges[index]
-    if (before === undefined || after === undefined) return [...ring]
+    if (before === undefined || after === undefined) return undefined
     const most = Math.max(before.offset, after.offset)
     const [n1, n2, d1, d2] = [before.outward, after.outward, before.offset, after.offset]
     // Where the two moved edges cross; nearly in line, step back along their shared direction instead.
@@ -80,7 +80,7 @@ export function pullBack(
       const length = Math.hypot(sum.x, sum.z)
       shift = length < 0.1 ? { x: 0, z: 0 } : { x: (-most * sum.x) / length, z: (-most * sum.z) / length }
     }
-    if (Math.hypot(shift.x, shift.z) > 3 * most) return [...ring]
+    if (Math.hypot(shift.x, shift.z) > 3 * most) return undefined
     pulled.push({ x: point.x + shift.x, z: point.z + shift.z })
   }
   pulled.push({ ...(pulled[0] as GroundPoint) })
@@ -88,12 +88,12 @@ export function pullBack(
   // Each edge must still run the way it did, and the ring must keep at least half its area.
   for (let index = 0; index < count; index++) {
     const [a, b, c, d] = [ring[index], ring[index + 1], pulled[index], pulled[index + 1]] as GroundPoint[]
-    if (a === undefined || b === undefined || c === undefined || d === undefined) return [...ring]
-    if ((b.x - a.x) * (d.x - c.x) + (b.z - a.z) * (d.z - c.z) < 0) return [...ring]
+    if (a === undefined || b === undefined || c === undefined || d === undefined) return undefined
+    if ((b.x - a.x) * (d.x - c.x) + (b.z - a.z) * (d.z - c.z) < 0) return undefined
   }
   const area = twiceSignedArea(ring)
   const pulledArea = twiceSignedArea(pulled)
-  return Math.sign(pulledArea) === Math.sign(area) && Math.abs(pulledArea) >= Math.abs(area) / 2 ? pulled : [...ring]
+  return Math.sign(pulledArea) === Math.sign(area) && Math.abs(pulledArea) >= Math.abs(area) / 2 ? pulled : undefined
 }
 
 /** The point on a wall at distance along from its start, moved out from its face. */

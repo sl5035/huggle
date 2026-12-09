@@ -31,8 +31,9 @@ import {
 } from "./shopfronts"
 import { furnitureFor, isPath, nearestOnSegments, pointsAlong, type RoadSegment, roadWidth, toward, treeProp } from "./street"
 
-/** How far out from a wall the street must begin for the wall to count as a front. */
-const FRONT_REACH_METERS = 8
+/** How far straight out from a wall's middle its street must begin, before any building, for the wall to count as a front. */
+const FRONT_REACH_METERS = 10
+const FRONT_STEP_METERS = 0.5
 const SHOP_REACH_METERS = 25
 const LAMP = { spacing: 30, apart: 12, curb: 0.8 }
 const HYDRANT = { spacing: 85, apart: 40, curb: 0.45 }
@@ -51,6 +52,8 @@ function onewayOf(tags: Readonly<Record<string, string>>): Oneway {
 
 /** How far fronts stand back from where the map puts them, so a narrow street shows past the roofs on its near side. */
 const PULL_BACK_METERS = 4
+/** A building that would lose over half its floor standing back that far stands back by the first of these shares that keeps it. */
+const PULL_BACK_SHARES = [1, 0.75, 0.5, 0.25]
 /** Shopfronts keep this far from either end of their wall. */
 const WALL_END_METERS = 0.2
 
@@ -213,19 +216,31 @@ export function planCity(area: MapArea, origin: LonLat): CityPlan {
   const hiddenUpTo = (frame: WallFrame, building: Building): number =>
     Math.max(0, ...(shared.get(wallKey(frame)) ?? []).filter((other) => other !== building).map((other) => other.drawnHeight))
 
-  // A front is a whole wall with a street just beyond it, in the direction it faces.
+  const footprintGrid = createGrid<Building>(40)
+  for (const building of buildings) {
+    const { min, max } = extentOf(building.footprint[0] ?? [])
+    footprintGrid.add(building, min, max)
+  }
+  const inFootprint = (point: GroundPoint): boolean =>
+    footprintGrid.near(point, 0).some((building) => pointInRings(point, building.footprint))
+  const inStreet = (point: GroundPoint): boolean =>
+    streetGrid.near(point, 12).some((segment) => distanceToSegment(point, segment.from, segment.to).distance < segment.halfWidth)
+  // A front is a whole wall that looks straight out onto a street: a wall facing a neighbour across a gap is not one.
+  const looksOntoStreet = (frame: WallFrame): boolean => {
+    for (let out = FRONT_STEP_METERS / 2; out <= FRONT_REACH_METERS; out += FRONT_STEP_METERS) {
+      const point = onWall(frame, frame.length / 2, out)
+      if (inFootprint(point)) return false
+      if (inStreet(point)) return true
+    }
+    return false
+  }
   const frontsByBuilding = new Map<Building, FrontWall[]>()
   const frontGrid = createGrid<FrontWall>(30)
   for (const building of buildings) {
     if (isArch(building.tags)) continue
     const fronts: FrontWall[] = []
     for (const frame of building.walls) {
-      if (frame.length < 2.5 || hiddenUpTo(frame, building) > 0) continue
-      const middle = onWall(frame, frame.length / 2)
-      const ahead = onWall(frame, frame.length / 2, 2.5)
-      const street = nearestOnSegments(ahead, streetGrid.near(ahead, 25))
-      if (street === undefined || street.distance > street.halfWidth + FRONT_REACH_METERS) continue
-      if ((street.point.x - middle.x) * frame.outward.x + (street.point.z - middle.z) * frame.outward.z <= 0) continue
+      if (frame.length < 2.5 || hiddenUpTo(frame, building) > 0 || !looksOntoStreet(frame)) continue
       const front: FrontWall = { building, frame, taken: [], shops: [] }
       fronts.push(front)
       const { min, max } = extentOf([frame.from, frame.to])
@@ -240,7 +255,9 @@ export function planCity(area: MapArea, origin: LonLat): CityPlan {
     const frontKeys = new Set(fronts.map(({ frame }) => wallKey(frame)))
     const movedTo = new Map<string, string>()
     building.rings = building.footprint.map((ring, index) => {
-      const pulled = pullBack(ring, index > 0, (from, to) => (frontKeys.has(edgeKey(from, to)) ? PULL_BACK_METERS : 0))
+      const pulled = PULL_BACK_SHARES.map((share) =>
+        pullBack(ring, index > 0, (from, to) => (frontKeys.has(edgeKey(from, to)) ? PULL_BACK_METERS * share : 0))
+      ).find((each) => each !== undefined) ?? [...ring]
       for (let point = 0; point < ring.length - 1; point++) {
         const [from, to, newFrom, newTo] = [ring[point], ring[point + 1], pulled[point], pulled[point + 1]] as GroundPoint[]
         if (from !== undefined && to !== undefined && newFrom !== undefined && newTo !== undefined) {
