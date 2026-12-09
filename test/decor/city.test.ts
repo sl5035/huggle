@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { WASHINGTON_SQUARE_ARCH } from "../../src/geo/projection"
 import { squashedHeight } from "../../src/decor/buildings"
 import { planCity } from "../../src/decor/city"
-import type { WallFrame } from "../../src/decor/plan"
+import type { PropPlacement, WallFrame } from "../../src/decor/plan"
 import { SHOPFRONT_WIDTH } from "../../src/decor/shopfronts"
 import { building, madeUpArea, place, rectangle, road, tree } from "./madeUpArea"
 
@@ -23,7 +23,7 @@ const AREA = madeUpArea([
   place("node/41", { x: 40, z: 6 }, { emergency: "fire_hydrant" }),
   place("node/42", { x: -40, z: 7 }, { railway: "subway_entrance" })
 ])
-const PLAN = planCity(AREA, WASHINGTON_SQUARE_ARCH)
+const PLAN = planCity(AREA, WASHINGTON_SQUARE_ARCH, "newYork")
 const TALL = squashedHeight(20)
 const LOW = squashedHeight(10)
 
@@ -98,7 +98,8 @@ describe("planCity", () => {
         building("way/10", rectangle(0, -20, 30, -8), 20),
         place("node/20", { x: 15, z: -10 }, { amenity: "restaurant", name: "Rockmeisha Izakaya" })
       ]),
-      WASHINGTON_SQUARE_ARCH
+      WASHINGTON_SQUARE_ARCH,
+      "newYork"
     )
     const sign = plan.signs[0]
     expect(sign?.lines).toEqual(["ROCKMEISHA", "IZAKAYA"])
@@ -116,7 +117,8 @@ describe("planCity", () => {
           building("way/10", rectangle(0, -20, 30, -8), 20),
           place("node/20", { x: 15, z: -10 }, { amenity: "bar", ...tags })
         ]),
-        WASHINGTON_SQUARE_ARCH
+        WASHINGTON_SQUARE_ARCH,
+        "newYork"
       ).signs[0]?.lines
     expect(shop({ name: "酒場たいよう", "name:en": "Sakaba Taiyo" })).toEqual(["SAKABA TAIYO"])
     expect(shop({ name: "酒場たいよう" })).toBeUndefined()
@@ -177,13 +179,14 @@ describe("planCity", () => {
   })
 
   it("plans the same city from the same map every time", () => {
-    expect(planCity(AREA, WASHINGTON_SQUARE_ARCH)).toEqual(PLAN)
+    expect(planCity(AREA, WASHINGTON_SQUARE_ARCH, "newYork")).toEqual(PLAN)
   })
 
   it("draws a triumphal arch as stone blocks, with no walls or roof of its own", () => {
     const plan = planCity(
       madeUpArea([building("way/50", rectangle(-9, -2, 9, 2), 20.5, { building: "triumphal_arch" })]),
-      WASHINGTON_SQUARE_ARCH
+      WASHINGTON_SQUARE_ARCH,
+      "newYork"
     )
     expect(plan.walls).toHaveLength(0)
     expect(plan.roofs).toHaveLength(0)
@@ -214,7 +217,8 @@ describe("planCity, where buildings stand close", () => {
         building("way/10", rectangle(0, -16, 8, -6), 9),
         building("way/11", rectangle(9, -16, 17, -6), 9)
       ]),
-      WASHINGTON_SQUARE_ARCH
+      WASHINGTON_SQUARE_ARCH,
+      "newYork"
     )
     const [west, east] = roofSpans(plan)
     expect(west?.[2]).toBeCloseTo(8, 6)
@@ -241,7 +245,8 @@ describe("planCity, where buildings stand close", () => {
         ]),
         building("way/10", rectangle(0, -10, 8, 0), 7)
       ]),
-      WASHINGTON_SQUARE_ARCH
+      WASHINGTON_SQUARE_ARCH,
+      "newYork"
     )
     const [span] = roofSpans(plan)
     if (span === undefined) throw new Error("no roof planned")
@@ -252,5 +257,125 @@ describe("planCity, where buildings stand close", () => {
     expect(-south).toBeCloseTo(back, 6)
     expect(north).toBeCloseTo(-10, 6)
     expect((east - west) * (south - north)).toBeGreaterThanOrEqual(40)
+  })
+})
+
+// A street running east along z = 0, and on its north side a row of sixteen two-storey houses, 9 m wide and a metre apart.
+const HOUSES = [
+  road("way/1", "residential", [
+    { x: -95, z: 0 },
+    { x: 95, z: 0 }
+  ]),
+  ...Array.from({ length: 16 }, (_, index) =>
+    building(`way/${100 + index}`, rectangle(-80 + index * 10, -16, -71 + index * 10, -6), 7, { building: "house" })
+  )
+]
+const ROW = madeUpArea(HOUSES)
+const models = (plan: ReturnType<typeof planCity>, model: string): PropPlacement[] => plan.props.filter((prop) => prop.model === model)
+
+describe("planCity, region by region", () => {
+  const newYork = planCity(ROW, WASHINGTON_SQUARE_ARCH, "newYork")
+  const japan = planCity(ROW, WASHINGTON_SQUARE_ARCH, "japan")
+  const westAfrica = planCity(ROW, WASHINGTON_SQUARE_ARCH, "westAfrica")
+
+  it("pitches the roofs of low houses in Japan and West Africa, and keeps New York's flat", () => {
+    expect(newYork.roofs.every((roof) => roof.pitch === undefined)).toBe(true)
+    for (const plan of [japan, westAfrica]) {
+      expect(plan.roofs).toHaveLength(16)
+      for (const roof of plan.roofs) {
+        expect(Math.abs(roof.pitch?.along.x ?? 0)).toBeCloseTo(1, 9)
+        expect(roof.pitch?.halfLength).toBeCloseTo(4.5, 6)
+      }
+    }
+  })
+
+  it("keeps a flat roof on a building of more than three floors", () => {
+    const tall = planCity(
+      madeUpArea([...HOUSES.slice(0, 1), building("way/9", rectangle(0, -16, 9, -6), 16)]),
+      WASHINGTON_SQUARE_ARCH,
+      "westAfrica"
+    )
+    expect(tall.roofs[0]?.pitch).toBeUndefined()
+  })
+
+  it("lines Japan's streets with utility poles, and no lamps, hydrants or hot dog carts", () => {
+    expect(models(newYork, "lamp").length).toBeGreaterThan(0)
+    expect(models(newYork, "hydrant").length).toBeGreaterThan(0)
+    expect(models(newYork, "utilityPole")).toEqual([])
+    expect(models(japan, "utilityPole").length).toBe(models(newYork, "lamp").length)
+    for (const model of ["lamp", "hydrant", "hotDogCart", "kiosk"]) expect(models(japan, model)).toEqual([])
+  })
+
+  it("strings three wires from each of Japan's utility poles to the next on its side of the street", () => {
+    const wires = japan.blocks.filter(({ along }) => along[1] - along[0] > 20)
+    const poles = models(japan, "utilityPole")
+    const sides = [1, -1].map((side) => poles.filter(({ z }) => Math.sign(z) === side).length)
+    expect(wires).toHaveLength(3 * sides.reduce((sum, count) => sum + Math.max(0, count - 1), 0))
+    for (const { frame, height } of wires) {
+      expect(poles.some(({ x, z }) => Math.hypot(x - frame.from.x, z - frame.from.z) < 1e-6)).toBe(true)
+      expect(poles.some(({ x, z }) => Math.hypot(x - frame.to.x, z - frame.to.z) < 1e-6)).toBe(true)
+      expect(Math.abs(frame.from.z)).toBeCloseTo(5 + 0.8, 6)
+      expect(height[1]).toBeGreaterThan(5)
+    }
+    for (const plan of [newYork, westAfrica]) expect(plan.blocks.filter(({ along }) => along[1] - along[0] > 20)).toEqual([])
+  })
+
+  it("stands kiosks along West Africa's curbs, off the road, out of the houses and 20 m apart", () => {
+    const kiosks = models(westAfrica, "kiosk")
+    expect(kiosks.length).toBeGreaterThanOrEqual(3)
+    for (const kiosk of kiosks) {
+      expect(Math.abs(kiosk.z)).toBeCloseTo(5 + 1.5, 6)
+      for (const other of kiosks) if (other !== kiosk) expect(Math.hypot(other.x - kiosk.x, other.z - kiosk.z)).toBeGreaterThanOrEqual(20)
+    }
+    expect(models(westAfrica, "hydrant")).toEqual([])
+    expect(models(newYork, "kiosk")).toEqual([])
+  })
+
+  it("stands vending machines against some of Japan's house fronts, and leaves each house its door", () => {
+    const machines = models(japan, "vendingMachine")
+    expect(machines.length).toBeGreaterThan(0)
+    expect(machines.length).toBeLessThan(16)
+    for (const machine of machines) {
+      expect(machine.front.z).toBeCloseTo(1, 9)
+      const house = japan.roofs.find(({ rings }) => {
+        const xs = (rings[0] ?? []).map(({ x }) => x)
+        return machine.x >= Math.min(...xs) - 1e-6 && machine.x <= Math.max(...xs) + 1e-6
+      })
+      expect(house).toBeDefined()
+    }
+    expect(japan.town.doors.filter(({ shop }) => !shop)).toHaveLength(16)
+    expect(models(newYork, "vendingMachine")).toEqual([])
+  })
+
+  it("never stands a vending machine in front of a shop", () => {
+    // Houses 11 m wide, each with a bakery toward one end: the east end leaves room for a pair of machines, the west none.
+    const shops = Array.from({ length: 12 }, (_, index) => [
+      building(`way/${100 + index}`, rectangle(-84 + index * 12, -16, -73 + index * 12, -6), 7, { building: "house" }),
+      place(`node/${200 + index}`, { x: (index % 2 === 0 ? -82.5 : -74.5) + index * 12, z: -7 }, { shop: "bakery" })
+    ])
+    const plan = planCity(madeUpArea([HOUSES[0], ...shops.flat()]), WASHINGTON_SQUARE_ARCH, "japan")
+    const machines = models(plan, "vendingMachine")
+    expect(plan.signs).toHaveLength(12)
+    expect(machines.length).toBeGreaterThan(0)
+    for (const machine of machines) {
+      for (const { frame, along } of plan.signs) {
+        const [x, z] = [machine.x - frame.from.x, machine.z - frame.from.z]
+        if (Math.abs(x * frame.outward.x + z * frame.outward.z) > 0.5) continue
+        const at = x * frame.along.x + z * frame.along.z
+        expect(at < along[0] - 1 || at > along[1] + 1).toBe(true)
+      }
+    }
+  })
+
+  it("paints centre lines white outside New York, and yellow in it", () => {
+    expect(newYork.paint.some(({ tone }) => tone === "paintYellow")).toBe(true)
+    for (const plan of [japan, westAfrica]) expect(plan.paint.some(({ tone }) => tone === "paintYellow")).toBe(false)
+  })
+
+  it("drives Japan's traffic on the left", () => {
+    const eastbound = (plan: typeof japan): number[] =>
+      plan.town.network.lanes.filter(({ line }) => (line.at(-1)?.x ?? 0) > (line[0]?.x ?? 0)).flatMap(({ line }) => line.map(({ z }) => z))
+    expect(Math.max(...eastbound(japan))).toBeLessThan(0)
+    expect(Math.min(...eastbound(newYork))).toBeGreaterThan(0)
   })
 })

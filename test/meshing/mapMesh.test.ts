@@ -24,7 +24,7 @@ const AREA = madeUpArea([
 ])
 
 describe("buildMapMesh", () => {
-  const mesh = buildMapMesh(AREA, planCity(AREA, WASHINGTON_SQUARE_ARCH), SIGN_WORDS, WASHINGTON_SQUARE_ARCH)
+  const mesh = buildMapMesh(AREA, planCity(AREA, WASHINGTON_SQUARE_ARCH, "newYork"), SIGN_WORDS, WASHINGTON_SQUARE_ARCH)
 
   it("puts the area's corners where the projection does", () => {
     expect(mesh.bounds.minX).toBeCloseTo(-100, 6)
@@ -87,7 +87,7 @@ describe("buildMapMesh", () => {
   })
 
   it("lights a lamp's head in its own colour all night, and not its post", () => {
-    const plan = planCity(AREA, WASHINGTON_SQUARE_ARCH)
+    const plan = planCity(AREA, WASHINGTON_SQUARE_ARCH, "newYork")
     const lampOnly = { ...plan, walls: [], roofs: [], blocks: [], signs: [], paint: [] }
     lampOnly.props = [{ model: "lamp", x: 0, y: 0, z: 30, front: { x: 0, z: -1 }, scale: 1 }]
     const glowsByHeight: number[] = []
@@ -131,16 +131,45 @@ describe("buildMapMesh", () => {
   })
 
   it("draws the same map in the same triangles and colours every time", () => {
-    const again = buildMapMesh(AREA, planCity(AREA, WASHINGTON_SQUARE_ARCH), SIGN_WORDS, WASHINGTON_SQUARE_ARCH)
+    const again = buildMapMesh(AREA, planCity(AREA, WASHINGTON_SQUARE_ARCH, "newYork"), SIGN_WORDS, WASHINGTON_SQUARE_ARCH)
     expect(again.chunks).toEqual(mesh.chunks)
   })
 
   it("writes the sign's word: a longer word draws more letters", () => {
     const count = (words: SignWords): number =>
-      buildMapMesh(AREA, planCity(AREA, WASHINGTON_SQUARE_ARCH), words, WASHINGTON_SQUARE_ARCH).chunks.reduce(
+      buildMapMesh(AREA, planCity(AREA, WASHINGTON_SQUARE_ARCH, "newYork"), words, WASHINGTON_SQUARE_ARCH).chunks.reduce(
         (sum, chunk) => sum + chunk.positions.length,
         0
       )
     expect(count({ ...SIGN_WORDS, cafe: "CAFE CAFE" })).toBeGreaterThan(count(SIGN_WORDS))
+  })
+})
+
+describe("buildMapMesh, under a pitched roof", () => {
+  const area = madeUpArea([
+    road("way/1", "residential", [
+      { x: -90, z: 0 },
+      { x: 90, z: 0 }
+    ]),
+    building("way/10", rectangle(0, -16, 8, -6), 7, { building: "house" })
+  ])
+  const plan = planCity(area, WASHINGTON_SQUARE_ARCH, "japan")
+  const mesh = buildMapMesh(area, plan, SIGN_WORDS, WASHINGTON_SQUARE_ARCH)
+  const corners = mesh.chunks.flatMap(({ positions, normals }) =>
+    Array.from({ length: positions.length / 3 }, (_, index) => ({
+      y: positions[index * 3 + 1] ?? 0,
+      up: normals[index * 3 + 1] ?? 0
+    }))
+  )
+
+  it("draws slopes from the eaves to the ridge in place of the flat roof", () => {
+    const roof = plan.roofs[0]
+    const pitch = roof?.pitch
+    if (roof === undefined || pitch === undefined) throw new Error("no pitched roof planned")
+    const slopes = corners.filter(({ up }) => up > 0.1 && up < 0.99)
+    expect(slopes.length).toBeGreaterThanOrEqual(12)
+    expect(Math.max(...slopes.map(({ y }) => y))).toBeCloseTo(roof.height + pitch.rise, 4)
+    expect(Math.min(...slopes.map(({ y }) => y))).toBeCloseTo(roof.height - (pitch.rise / pitch.halfWidth) * pitch.eave, 4)
+    expect(corners.filter(({ y, up }) => up > 0.99 && Math.abs(y - roof.height) < 1e-3)).toEqual([])
   })
 })

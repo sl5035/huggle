@@ -21,7 +21,7 @@ export function gridStreets(half: number, spacing: number): StreetLine[] {
 
 /** A town plan of the given streets and nothing else, unless given more. */
 export function madeUpTown(streets: StreetLine[], more: Partial<Omit<TownPlan, "network">> = {}, paths: GroundPoint[][] = []): TownPlan {
-  return { network: streetNetwork(streets, paths), doors: [], stoops: [], flags: [], benches: [], vents: [], laundry: [], ...more }
+  return { network: streetNetwork(streets, paths, "right"), doors: [], stoops: [], flags: [], benches: [], vents: [], laundry: [], ...more }
 }
 
 /** Ground around a point, the given half-width across and half-depth along. */

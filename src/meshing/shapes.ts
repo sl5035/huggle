@@ -3,7 +3,7 @@ import { columnsOf, GLYPH_HEIGHT, GLYPH_WIDTH, GLYPHS, LETTER_PIXEL_METERS, rows
 import type { Model } from "../art/models"
 import type { ToneName } from "../art/tones"
 import { wallFrames } from "../decor/ground"
-import type { PropPlacement, SignPlan, WallBlock, WallFrame } from "../decor/plan"
+import type { PitchedRoof, PropPlacement, SignPlan, WallBlock, WallFrame } from "../decor/plan"
 import type { GroundPoint } from "../geo/projection"
 import type { SurfaceColor } from "./color"
 import type { TriangleBuilder, Vec3 } from "./triangles"
@@ -29,6 +29,60 @@ export function addFlatPolygon(builder: TriangleBuilder, rings: readonly (readon
 function addQuad(builder: TriangleBuilder, a: Vec3, b: Vec3, c: Vec3, d: Vec3, normal: Vec3, color: SurfaceColor): void {
   builder.add(a, b, c, normal, color)
   builder.add(a, c, d, normal, color)
+}
+
+/**
+ * A pitched roof whose slopes meet the walls' tops at base and run on past them to the eaves: a ridge with sloped ends
+ * when it is hipped, or with upright gables in gableColor when it is not.
+ */
+export function addPitchedRoof(
+  builder: TriangleBuilder,
+  roof: PitchedRoof,
+  base: number,
+  color: SurfaceColor,
+  gableColor: SurfaceColor
+): void {
+  const { centre, along, halfLength, halfWidth, rise, eave } = roof
+  const at = (forward: number, side: number, y: number): Vec3 => [
+    centre.x + along.x * forward - along.z * side,
+    y,
+    centre.z + along.z * forward + along.x * side
+  ]
+  const slope = (x: number, z: number): Vec3 => {
+    const length = Math.hypot(x * rise, halfWidth, z * rise)
+    return [(x * rise) / length, halfWidth / length, (z * rise) / length]
+  }
+  const top = base + rise
+  const low = base - (rise / halfWidth) * eave
+  const [outLength, outWidth] = [halfLength + eave, halfWidth + eave]
+  const ridge = roof.hip ? Math.max(0, halfLength - halfWidth) : outLength
+  for (const side of [1, -1]) {
+    const normal = slope(-along.z * side, along.x * side)
+    addQuad(
+      builder,
+      at(-outLength, outWidth * side, low),
+      at(outLength, outWidth * side, low),
+      at(ridge, 0, top),
+      at(-ridge, 0, top),
+      normal,
+      color
+    )
+  }
+  for (const end of [1, -1]) {
+    if (roof.hip) {
+      const normal = slope(along.x * end, along.z * end)
+      builder.add(at(outLength * end, -outWidth, low), at(outLength * end, outWidth, low), at(ridge * end, 0, top), normal, color)
+    } else {
+      const normal: Vec3 = [along.x * end, 0, along.z * end]
+      builder.add(
+        at(halfLength * end, -halfWidth, base),
+        at(halfLength * end, halfWidth, base),
+        at(halfLength * end, 0, top),
+        normal,
+        gableColor
+      )
+    }
+  }
 }
 
 /** The part of a wall from bottom to top, facing out. */

@@ -143,7 +143,9 @@ What the trial showed:
 
 Then the narrow lanes, as the owner asked on 2026-12-08. A wall counted as a front whenever a street lay within reach in front of it, even past a neighbour, so Tokyo's houses, standing a metre apart rather than sharing walls, were to stand back on three or four sides; that cost over half their floor, so they stood back on none, and only 233 of Shimokitazawa's 1,994 buildings did. Now a wall is a front only when, walking straight out of its middle, the street comes before any building, and a building that cannot stand back 4 m and keep half its floor stands back 3, 2 or 1. In Shimokitazawa 1,581 buildings stand back, and lit ground fills over 15% of the street and neighbourhood views, as elsewhere, so no rule to widen lanes further or lower their buildings was needed. In Washington Square 762 of 831 stand back, against 703, which opens a few corners onto their cross streets. Panning for 10 s ran at 59.9 to 60.0 fps in every place.
 
-Open: facades, roofs and props by region; signs for schools, churches, offices and services; shop colours without street photos.
+Then regional styles, as the owner asked on 2026-12-08. Each place names its region, and the decoration rules build in that region's style: Japan's houses, flats and shop buildings, with pitched roofs, balconies, vertical signs, utility poles strung with wires, drink machines and traffic on the left; West Africa's bungalows and storey buildings in pastel walls, under tin roofs, with window grilles, water tanks, satellite dishes and kiosks. In Shimokitazawa 894 of 1,994 roofs are pitched, 335 utility poles carry 140 spans of wire, and 173 pairs of drink machines stand against walls; in Yaba 770 of 1,105 roofs are pitched and 143 kiosks stand at the curbs. New York's plans are the same, byte for byte, as before. Panning for 10 s ran at 59.9 to 60.0 fps in every place.
+
+Open: signs for schools, churches, offices and services; shop colours without street photos; whether the estimated heights in Shimokitazawa and Yaba, about three storeys at the median, are too tall.
 
 ## 4. Zoom levels
 

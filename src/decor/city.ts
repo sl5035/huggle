@@ -1,3 +1,4 @@
+import type { PlaceRegion } from "../geo/places"
 import { createProjection, type GroundPoint, type LonLat } from "../geo/projection"
 import type { MapArea } from "../map/schema"
 import { createRandom } from "../platform/random"
@@ -18,7 +19,9 @@ import {
 import { roadMarkings } from "./markings"
 import type { Oneway, StreetLine } from "./network"
 import { streetNetwork } from "./network"
-import type { CityPlan, PropPlacement, TownPlan, WallFrame } from "./plan"
+import type { CityPlan, PropPlacement, RoofPiece, TownPlan, WallBlock, WallFrame } from "./plan"
+import { REGION_RULES, type RegionRules } from "./regions"
+import { pitchedRoofOver } from "./roofs"
 import {
   SHOPFRONT_FLOOR_METERS,
   SHOPFRONT_WIDTH,
@@ -37,6 +40,21 @@ const FRONT_STEP_METERS = 0.5
 const SHOP_REACH_METERS = 25
 const LAMP = { spacing: 30, apart: 12, curb: 0.8 }
 const HYDRANT = { spacing: 85, apart: 40, curb: 0.45 }
+const STALL = { apart: 20, clearOfLamps: 3, curb: 1.5 }
+/** Wires run from each utility pole to the next along its side of the street: two from the crossarm's ends, a cable below. */
+const WIRES = {
+  longest: 40,
+  thick: 0.12,
+  runs: [
+    { out: 0.9, top: 7.08 },
+    { out: -0.9, top: 7.08 },
+    { out: -0.2, top: 5.1 }
+  ]
+}
+/** A pair of vending machines stands this far along from a wall's start, on a wall long enough that its door bay lies beyond. */
+const VENDING = { fromStart: 1.3, halfWidth: 1.0, leastWall: 7.5, depth: 0.8 }
+/** Buildings of more floors than this keep flat roofs. */
+const MOST_PITCHED_FLOORS = 3
 const HOT_DOG_CARTS = 3
 const BIG_PARK_SQUARE_METERS = 3000
 /** The classes of street the buses run along. */
@@ -138,10 +156,11 @@ function widenShops(wall: FrontWall): void {
 }
 
 /**
- * Everything the decoration rules put on an area's map: facades, shopfronts, roofs, street furniture and trees, in metres
- * from origin.
+ * Everything the decoration rules put on an area's map, as its region builds: facades, shopfronts, roofs, street
+ * furniture and trees, in metres from origin.
  */
-export function planCity(area: MapArea, origin: LonLat): CityPlan {
+export function planCity(area: MapArea, origin: LonLat, region: PlaceRegion): CityPlan {
+  const rules = REGION_RULES[region]
   const projection = createProjection(origin)
   const toGround = ([lon, lat]: readonly [number, number]): GroundPoint => projection.toGround({ lon, lat })
   const town: TownPlan = {
@@ -303,6 +322,7 @@ export function planCity(area: MapArea, origin: LonLat): CityPlan {
   }
 
   for (const wall of [...frontsByBuilding.values()].flat()) widenShops(wall)
+  plan.props.push(...vendingMachines([...frontsByBuilding.values()].flat(), rules, area.area.name, insideBuilding, onStreet))
 
   for (const building of buildings) {
     const outer = building.rings[0] ?? []
@@ -310,18 +330,20 @@ export function planCity(area: MapArea, origin: LonLat): CityPlan {
       plan.blocks.push(...archBlocks(outer, building.drawnHeight))
       continue
     }
-    const random = createRandom(seedOf(building.id))
-    const style = facadeStyle(building.heightMeters, building.yearBuilt, random.next())
-    const look = facadeLook(style, random)
     const fronts = frontsByBuilding.get(building) ?? []
     const hasShop = fronts.some((front) => front.shops.length > 0)
+    const floors = floorsOf(building.heightMeters, building.tags["building:levels"])
+    const floorSquareMeters = Math.abs(twiceSignedArea(building.footprint[0] ?? [])) / 2
+    const random = createRandom(seedOf(building.id))
+    const facts = { ...building, floors, floorSquareMeters, kind: building.tags["building"], hasShop }
+    const style = facadeStyle(region, facts, random.next())
+    const look = facadeLook(style, random)
     const height = building.drawnHeight
     const shopFloor = Math.max(
       SHOPFRONT_FLOOR_METERS.oneLine,
       ...fronts.flatMap((front) => front.shops.map((shop) => shopfrontFloorFor(shop.along, shop.name)))
     )
     const groundTop = hasShop ? Math.min(shopFloor, height - 0.3) : Math.min(4.0, Math.max(3.0, height * 0.3))
-    const floors = floorsOf(building.heightMeters, building.tags["building:levels"])
     const storeys = storeysOf(height, floors, groundTop)
 
     let mainFront: WallFrame | undefined
@@ -368,7 +390,14 @@ export function planCity(area: MapArea, origin: LonLat): CityPlan {
         })
       }
     }
-    plan.roofs.push({ rings: building.rings, height, tone: look.roof })
+    const pitch =
+      look.pitched !== undefined && floors <= MOST_PITCHED_FLOORS ? pitchedRoofOver(outer, look.pitched.hip, look.wall) : undefined
+    const roof: RoofPiece = { rings: building.rings, height, tone: look.roof }
+    if (look.pitched !== undefined && pitch !== undefined) {
+      plan.roofs.push({ ...roof, tone: look.pitched.tone, pitch })
+      continue
+    }
+    plan.roofs.push(roof)
     const roofArea = Math.abs(twiceSignedArea(outer)) / 2
     const facing = mainFront?.outward ?? building.walls[0]?.outward ?? { x: 0, z: 1 }
     plan.props.push(...roofProps(building.rings, height, style, floors, roofArea, facing, random))
@@ -376,10 +405,12 @@ export function planCity(area: MapArea, origin: LonLat): CityPlan {
 
   plan.props.push(...trees.map(({ point, trunk, id }) => treeProp(point, trunk, createRandom(seedOf(id)))))
   plan.props.push(...streetFurniture(places, streetGrid, pathGrid))
-  plan.props.push(...seededAlongStreets(streetLines, plan.props, insideBuilding, onStreet))
-  plan.props.push(...hotDogCarts(pathLines, parks, area.area.name))
-  plan.paint.push(...roadMarkings(streetLines))
-  town.network = streetNetwork(streetLines, pathLines)
+  const furniture = seededAlongStreets(streetLines, plan.props, rules, insideBuilding, onStreet)
+  plan.props.push(...furniture.props)
+  plan.blocks.push(...furniture.wires)
+  if (rules.hotDogCarts) plan.props.push(...hotDogCarts(pathLines, parks, area.area.name))
+  plan.paint.push(...roadMarkings(streetLines, rules.centreLine))
+  town.network = streetNetwork(streetLines, pathLines, rules.drivesOn)
   for (const head of town.network.heads) {
     plan.props.push({ model: "trafficLight", x: head.point.x, y: 0, z: head.point.z, front: head.facing, scale: 1 })
   }
@@ -409,28 +440,51 @@ function streetFurniture(
   return props
 }
 
-/** Lamps and hydrants at a steady spacing along each street, where the map has none of its own nearby. */
+/**
+ * The region's street lights, with wires between them where they are utility poles, and its hydrants or stalls, at a
+ * steady spacing along each street, where the map has none of its own nearby.
+ */
 function seededAlongStreets(
   streets: readonly { line: GroundPoint[]; halfWidth: number }[],
   placed: readonly PropPlacement[],
+  rules: RegionRules,
   insideBuilding: (point: GroundPoint) => boolean,
   onStreet: (point: GroundPoint) => boolean
-): PropPlacement[] {
+): { props: PropPlacement[]; wires: WallBlock[] } {
   const props: PropPlacement[] = []
-  const lamps = placed.filter(({ model }) => model === "lamp").map(({ x, z }) => ({ x, z }))
+  const wires: WallBlock[] = []
+  const lamps = placed.filter(({ model }) => model === "lamp" || model === rules.streetLight).map(({ x, z }) => ({ x, z }))
   const hydrants = placed.filter(({ model }) => model === "hydrant").map(({ x, z }) => ({ x, z }))
+  const stalls: GroundPoint[] = []
   const free = (point: GroundPoint, others: readonly GroundPoint[], apart: number): boolean =>
     !insideBuilding(point) && !onStreet(point) && others.every((other) => Math.hypot(other.x - point.x, other.z - point.z) >= apart)
   streets.forEach(({ line, halfWidth }, index) => {
+    const lastOnSide = new Map<number, GroundPoint>()
     for (const { point, along } of pointsAlong(line, LAMP.spacing, LAMP.spacing / 2)) {
       for (const side of [1, -1]) {
         const out = { x: -along.z * side, z: along.x * side }
         const spot = { x: point.x + out.x * (halfWidth + LAMP.curb), z: point.z + out.z * (halfWidth + LAMP.curb) }
-        if (!free(spot, lamps, LAMP.apart)) continue
+        if (!free(spot, lamps, LAMP.apart)) {
+          lastOnSide.delete(side)
+          continue
+        }
         lamps.push(spot)
-        props.push({ model: "lamp", x: spot.x, y: 0, z: spot.z, front: { x: -out.x, z: -out.z }, scale: 1 })
+        props.push({ model: rules.streetLight, x: spot.x, y: 0, z: spot.z, front: { x: -out.x, z: -out.z }, scale: 1 })
+        const last = lastOnSide.get(side)
+        lastOnSide.set(side, spot)
+        if (rules.streetLight === "utilityPole" && last !== undefined) wires.push(...wiresBetween(last, spot, side, insideBuilding))
       }
     }
+    const stallSpacing = rules.stallEveryMeters ?? Number.POSITIVE_INFINITY
+    for (const { point, along } of pointsAlong(line, stallSpacing, stallSpacing / 2)) {
+      const side = index % 2 === 0 ? -1 : 1
+      const out = { x: -along.z * side, z: along.x * side }
+      const spot = { x: point.x + out.x * (halfWidth + STALL.curb), z: point.z + out.z * (halfWidth + STALL.curb) }
+      if (!free(spot, stalls, STALL.apart) || !free(spot, lamps, STALL.clearOfLamps)) continue
+      stalls.push(spot)
+      props.push({ model: "kiosk", x: spot.x, y: 0, z: spot.z, front: { x: -out.x, z: -out.z }, scale: 1 })
+    }
+    if (!rules.hydrants) return
     for (const { point, along } of pointsAlong(line, HYDRANT.spacing, HYDRANT.spacing / 3)) {
       const side = index % 2 === 0 ? 1 : -1
       const out = { x: -along.z * side, z: along.x * side }
@@ -440,6 +494,52 @@ function seededAlongStreets(
       props.push({ model: "hydrant", x: spot.x, y: 0, z: spot.z, front: { x: -out.x, z: -out.z }, scale: 1 })
     }
   })
+  return { props, wires }
+}
+
+/** The wires from one utility pole to the next on the same side of a street, none where they would pass through a building. */
+function wiresBetween(from: GroundPoint, to: GroundPoint, side: number, insideBuilding: (point: GroundPoint) => boolean): WallBlock[] {
+  const length = Math.hypot(to.x - from.x, to.z - from.z)
+  if (length === 0 || length > WIRES.longest) return []
+  const along = { x: (to.x - from.x) / length, z: (to.z - from.z) / length }
+  // The poles face the street; so do the wires' sides, the crossarm's street end first.
+  const outward = { x: along.z * side, z: -along.x * side }
+  const frame: WallFrame = { from, to, length, along, outward }
+  if ([0.25, 0.5, 0.75].some((share) => insideBuilding(onWall(frame, length * share)))) return []
+  return WIRES.runs.map(({ out, top }) => ({
+    frame,
+    along: [0, length],
+    height: [top - WIRES.thick, top],
+    out: [out - WIRES.thick / 2, out + WIRES.thick / 2],
+    tone: "iron"
+  }))
+}
+
+/**
+ * A pair of vending machines against a share of the walls that look onto a street, near their start, where no shop is
+ * and the sidewalk in front is clear.
+ */
+function vendingMachines(
+  fronts: readonly FrontWall[],
+  rules: RegionRules,
+  seed: string,
+  insideBuilding: (point: GroundPoint) => boolean,
+  onStreet: (point: GroundPoint) => boolean
+): PropPlacement[] {
+  if (rules.vendingShare === 0) return []
+  const random = createRandom(seedOf(`${seed}/vending machines`))
+  const props: PropPlacement[] = []
+  for (const front of fronts) {
+    if (front.frame.length < VENDING.leastWall || random.next() >= rules.vendingShare) continue
+    const centre = VENDING.fromStart
+    const stretch: [number, number] = [centre - VENDING.halfWidth, centre + VENDING.halfWidth]
+    if (front.taken.some(([from, to]) => stretch[0] < to && stretch[1] > from)) continue
+    const ahead = onWall(front.frame, centre, VENDING.depth)
+    if (insideBuilding(ahead) || onStreet(ahead)) continue
+    front.taken.push(stretch)
+    const { x, z } = onWall(front.frame, centre)
+    props.push({ model: "vendingMachine", x, y: 0, z, front: front.frame.outward, scale: 1 })
+  }
   return props
 }
 

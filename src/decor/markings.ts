@@ -1,5 +1,6 @@
 import type { GroundPoint } from "../geo/projection"
 import { type Arm, armPath, CROSSWALK, piecesBetween, pointAt, type StreetLine, streetGraph } from "./network"
+import type { ToneName } from "../art/tones"
 import type { PaintPiece } from "./plan"
 
 const CENTRE_LINE = { width: 0.4, dash: 3, gap: 3, clear: 1.5 }
@@ -13,8 +14,8 @@ function rectangle(middle: GroundPoint, along: GroundPoint, halfLength: number, 
   return [corner(-halfLength, -halfWidth), corner(halfLength, -halfWidth), corner(halfLength, halfWidth), corner(-halfLength, halfWidth)]
 }
 
-/** Zebra crosswalks on every way out of every junction, and a dashed line down the middle of each street between them. */
-export function roadMarkings(streets: readonly StreetLine[]): PaintPiece[] {
+/** Zebra crosswalks on every way out of every junction, and a dashed line in centreTone down the middle of each street between them. */
+export function roadMarkings(streets: readonly StreetLine[], centreTone: ToneName): PaintPiece[] {
   const paint: PaintPiece[] = []
   const { segments, nodes } = streetGraph(streets)
 
@@ -43,7 +44,7 @@ export function roadMarkings(streets: readonly StreetLine[]): PaintPiece[] {
       for (const { from, to, along } of piecesBetween(segment.line, start, end)) {
         const middle = { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 }
         const halfLength = Math.hypot(to.x - from.x, to.z - from.z) / 2
-        paint.push({ corners: rectangle(middle, along, halfLength, CENTRE_LINE.width / 2), tone: "paintYellow" })
+        paint.push({ corners: rectangle(middle, along, halfLength, CENTRE_LINE.width / 2), tone: centreTone })
       }
     }
   })

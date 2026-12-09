@@ -3,6 +3,9 @@ import type { GroundPoint } from "../geo/projection"
 /** Which way traffic runs along a street's line: both ways, only from its first point toward its last, or only back. */
 export type Oneway = "both" | "forward" | "backward"
 
+/** The side of the road traffic keeps to. */
+export type DrivingSide = "right" | "left"
+
 /** A drivable street: its centre line, half its drawn width, and the traffic it carries. */
 export interface StreetLine {
   line: GroundPoint[]
@@ -298,15 +301,15 @@ function cornerLine(from: GroundPoint, fromAlong: GroundPoint, to: GroundPoint, 
 }
 
 /** The lanes of a street, as offsets to the right of the direction of travel, left to right. */
-function laneOffsets(street: StreetLine): number[] {
-  if (street.oneway === "both") return [street.halfWidth / 2]
+function laneOffsets(street: StreetLine, drivesOn: DrivingSide): number[] {
+  if (street.oneway === "both") return [drivesOn === "right" ? street.halfWidth / 2 : -street.halfWidth / 2]
   const count = street.halfWidth >= 7 ? 3 : street.halfWidth >= 4.5 ? 2 : 1
   const spacing = ((street.halfWidth * 2) / count) * 0.9
   return Array.from({ length: count }, (_, lane) => (lane - (count - 1) / 2) * spacing)
 }
 
-/** The walking, driving and signal network of the streets, and the paths through the parks. */
-export function streetNetwork(streets: readonly StreetLine[], paths: readonly GroundPoint[][]): StreetNetwork {
+/** The walking, driving and signal network of the streets, and the paths through the parks, with traffic on drivesOn. */
+export function streetNetwork(streets: readonly StreetLine[], paths: readonly GroundPoint[][], drivesOn: DrivingSide): StreetNetwork {
   const { segments, nodes } = streetGraph(streets)
   const points: GroundPoint[] = []
   const walkways: Walkway[] = []
@@ -455,7 +458,7 @@ export function streetNetwork(streets: readonly StreetLine[], paths: readonly Gr
         low = Math.max(0, middle - 0.1)
         high = Math.min(segment.length, middle + 0.1)
       }
-      const offsets = laneOffsets(street)
+      const offsets = laneOffsets(street, drivesOn)
       offsets.forEach((offset, rank) => {
         const laneLine = offsetLine(cutLine(line, low, high), offset)
         if (laneLine.length < 2) return
@@ -517,7 +520,7 @@ export function streetNetwork(streets: readonly StreetLine[], paths: readonly Gr
       if (!arm.crosswalk || !lanes.some((lane) => lane.to === nodeIndex && lane.toArm === armIndex)) return
       const street = streets[(segments[arm.segment] as Segment).street] as StreetLine
       const { point, along } = pointAt(armPath(segments, arm), arm.reach + CROSSWALK.depth + STOP_METERS + 0.4)
-      const kerb = rightOf({ x: -along.x, z: -along.z })
+      const kerb = rightOf(drivesOn === "right" ? { x: -along.x, z: -along.z } : along)
       const out = street.halfWidth + 0.8
       heads.push({ point: { x: point.x + kerb.x * out, z: point.z + kerb.z * out }, facing: along, node: nodeIndex, arm: armIndex })
     })

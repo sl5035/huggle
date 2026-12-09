@@ -1,6 +1,9 @@
 import { z } from "zod"
 import { type LonLat, WASHINGTON_SQUARE_ARCH } from "./projection.ts"
 
+/** The ways of building a city's streets that the decoration rules know: facades, roofs, street furniture, traffic. */
+export type PlaceRegion = "newYork" | "japan" | "westAfrica"
+
 /** A place Huggle can draw: the area its map covers, and what it needs from where on Earth it is. */
 export interface Place {
   /** West, south, east, north. */
@@ -13,6 +16,7 @@ export interface Place {
   weatherStation: string | undefined
   /** New York's own city data, or global data alone: OpenStreetMap with Overture's buildings and businesses. */
   sources: "newYork" | "global"
+  region: PlaceRegion
 }
 
 const WEST_VILLAGE_BBOX = [-74.0035, 40.728, -73.9945, 40.734] as const
@@ -24,7 +28,8 @@ export const PLACES = {
     origin: WASHINGTON_SQUARE_ARCH,
     timeZone: "America/New_York",
     weatherStation: "KJRB",
-    sources: "newYork"
+    sources: "newYork",
+    region: "newYork"
   },
   // The same blocks from global data alone, to set beside the map made with New York's own.
   "west-village": {
@@ -32,7 +37,8 @@ export const PLACES = {
     origin: WASHINGTON_SQUARE_ARCH,
     timeZone: "America/New_York",
     weatherStation: "KJRB",
-    sources: "global"
+    sources: "global",
+    region: "newYork"
   },
   shimokitazawa: {
     bbox: [139.6629, 35.6586, 139.6712, 35.6645],
@@ -40,14 +46,16 @@ export const PLACES = {
     origin: { lon: 139.6675, lat: 35.66062 },
     timeZone: "Asia/Tokyo",
     weatherStation: undefined,
-    sources: "global"
+    sources: "global",
+    region: "japan"
   },
   yaba: {
     bbox: [3.3708, 6.505, 3.3776, 6.5109],
     origin: { lon: 3.3742, lat: 6.50795 },
     timeZone: "Africa/Lagos",
     weatherStation: undefined,
-    sources: "global"
+    sources: "global",
+    region: "westAfrica"
   }
 } as const satisfies Record<string, Place>
 

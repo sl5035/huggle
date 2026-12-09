@@ -8,7 +8,8 @@ const middleOf = (line: readonly GroundPoint[]): GroundPoint => line[Math.floor(
 // Two two-way streets, ten metres wide, crossing at the origin: one running east, one running south.
 const CROSSING = streetNetwork(
   [street("both", { x: -60, z: 0 }, { x: 0, z: 0 }, { x: 60, z: 0 }), street("both", { x: 0, z: -60 }, { x: 0, z: 0 }, { x: 0, z: 60 })],
-  []
+  [],
+  "right"
 )
 const JUNCTION = CROSSING.junctions.findIndex((junction) => junction.groups.length > 0)
 const ways = (kind: Walkway["kind"]): Walkway[] => CROSSING.walkways.filter((way) => way.kind === kind)
@@ -61,7 +62,11 @@ describe("streetNetwork: walking", () => {
   })
 
   it("bends the sidewalks round where one street runs on into the next, with no crossing", () => {
-    const bend = streetNetwork([street("both", { x: -60, z: 0 }, { x: 0, z: 0 }), street("both", { x: 0, z: 0 }, { x: 0, z: 60 })], [])
+    const bend = streetNetwork(
+      [street("both", { x: -60, z: 0 }, { x: 0, z: 0 }), street("both", { x: 0, z: 0 }, { x: 0, z: 60 })],
+      [],
+      "right"
+    )
     expect(bend.walkways.filter((way) => way.kind === "crossing")).toEqual([])
     expect(reachable(bend).size).toBe(bend.points.length)
   })
@@ -80,7 +85,8 @@ describe("streetNetwork: walking", () => {
           { x: 0, z: 0 },
           { x: 0, z: 20 }
         ]
-      ]
+      ],
+      "right"
     )
     expect(park.walkways.map((way) => [way.kind, way.length])).toEqual([
       ["path", 20],
@@ -93,18 +99,26 @@ describe("streetNetwork: walking", () => {
   it("joins a park path that ends near a sidewalk to it, so people walk in and out of the park", () => {
     const streets = [street("both", { x: -60, z: 0 }, { x: 60, z: 0 })]
     // One path ends 2.2 m beyond the south sidewalk, 6.8 m from the street's middle; another stops 12 m short of it.
-    const near = streetNetwork(streets, [
+    const near = streetNetwork(
+      streets,
       [
-        { x: 30, z: 9 },
-        { x: 30, z: 60 }
-      ]
-    ])
-    const far = streetNetwork(streets, [
+        [
+          { x: 30, z: 9 },
+          { x: 30, z: 60 }
+        ]
+      ],
+      "right"
+    )
+    const far = streetNetwork(
+      streets,
       [
-        { x: -30, z: 18.8 },
-        { x: -30, z: 60 }
-      ]
-    ])
+        [
+          { x: -30, z: 18.8 },
+          { x: -30, z: 60 }
+        ]
+      ],
+      "right"
+    )
     const joins = near.walkways.filter((way) => way.kind === "path" && way.length < 3)
     expect(joins).toHaveLength(1)
     expect(joins[0]?.line).toEqual([
@@ -129,11 +143,11 @@ describe("streetNetwork: driving", () => {
   })
 
   it("drives a one-way street only its own way, in two lanes across its width", () => {
-    const oneway = streetNetwork([street("forward", { x: -60, z: 0 }, { x: 60, z: 0 })], [])
+    const oneway = streetNetwork([street("forward", { x: -60, z: 0 }, { x: 60, z: 0 })], [], "right")
     expect(oneway.lanes).toHaveLength(2)
     for (const lane of oneway.lanes) expect((lane.line.at(-1)?.x ?? 0) - (lane.line[0]?.x ?? 0)).toBeGreaterThan(0)
     expect(oneway.lanes.map((lane) => lane.line[0]?.z)).toEqual([-2.25, 2.25])
-    const backward = streetNetwork([street("backward", { x: -60, z: 0 }, { x: 60, z: 0 })], [])
+    const backward = streetNetwork([street("backward", { x: -60, z: 0 }, { x: 60, z: 0 })], [], "right")
     for (const lane of backward.lanes) expect((lane.line.at(-1)?.x ?? 0) - (lane.line[0]?.x ?? 0)).toBeLessThan(0)
   })
 
@@ -153,7 +167,8 @@ describe("streetNetwork: driving", () => {
         street("forward", { x: -60, z: 0 }, { x: 0, z: 0 }, { x: 60, z: 0 }),
         street("both", { x: 0, z: -60 }, { x: 0, z: 0 }, { x: 0, z: 60 })
       ],
-      []
+      [],
+      "right"
     )
     const junction = network.junctions.findIndex((node) => node.groups.length > 0)
     const into = network.lanes.flatMap((lane, index) => (lane.to === junction && (lane.line[0]?.x ?? 0) < -10 ? [index] : []))
@@ -182,6 +197,24 @@ describe("streetNetwork: driving", () => {
       const side = head.point.x * -head.facing.z + head.point.z * head.facing.x
       expect(out).toBeCloseTo(6 + 3.5 + 0.6 + 0.4, 9)
       expect(side).toBeCloseTo(-(5 + 0.8), 9)
+    }
+  })
+
+  it("keeps to the left-hand half where traffic drives on the left, with each set of lights at the curb on the left", () => {
+    const left = streetNetwork(
+      [
+        street("both", { x: -60, z: 0 }, { x: 0, z: 0 }, { x: 60, z: 0 }),
+        street("both", { x: 0, z: -60 }, { x: 0, z: 0 }, { x: 0, z: 60 })
+      ],
+      [],
+      "left"
+    )
+    const eastbound = left.lanes.filter(({ line }) => (line.at(-1)?.x ?? 0) > (line[0]?.x ?? 0) && Math.abs(line[0]?.z ?? 0) < 3)
+    expect(eastbound).toHaveLength(2)
+    for (const lane of eastbound) for (const { z } of lane.line) expect(z).toBeCloseTo(-2.5, 9)
+    expect(left.heads).toHaveLength(4)
+    for (const head of left.heads) {
+      expect(head.point.x * -head.facing.z + head.point.z * head.facing.x).toBeCloseTo(5 + 0.8, 9)
     }
   })
 })
