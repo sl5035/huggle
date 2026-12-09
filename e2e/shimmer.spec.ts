@@ -11,7 +11,7 @@ test(`still scenery stays the same pixel for pixel while the view pans a third o
 }) => {
   test.setTimeout(240_000)
   // The town held still, so only the view moves.
-  await page.goto("/?still&hour=13")
+  await page.goto("/?still&date=2026-06-10&hour=13")
   await expect(page.locator("#scene[data-map='drawn']")).toBeAttached()
   await page.addStyleTag({ content: "#overlay { visibility: hidden }" })
 

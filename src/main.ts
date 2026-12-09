@@ -1,6 +1,7 @@
 import mapUrl from "../data/washington-square.geojson?url"
 import { SIGN_KINDS } from "./decor/shopfronts"
-import { newYorkHour } from "./life/busyness"
+import { busyness } from "./life/busyness"
+import { fixedMoment, newYorkTime } from "./life/newYorkTime"
 import { createRegion } from "./life/region"
 import { parseLifeSettings } from "./life/settings"
 import { createTown, type Town } from "./life/town"
@@ -22,6 +23,12 @@ const TOWN_SEED = 1
 const LONGEST_STEP_SECONDS = 0.1
 const HOUR_EVERY_MS = 10_000
 
+/** How busy the streets are at a moment, by the hour and the day in New York. */
+function busynessAt(epochMs: number): number {
+  const time = newYorkTime(epochMs)
+  return busyness(time.hour, time.weekend)
+}
+
 function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
   const clock = createSystemClock()
   const wallClock = createWallClock()
@@ -40,7 +47,8 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
   let life: { town: Town; layer: LifeLayer } | undefined
   const view = createRegion()
   let lastFrameMs: number | undefined
-  let hour = settings.hour ?? newYorkHour(wallClock.epochMs())
+  const fixedMs = fixedMoment(settings.date, settings.hour, wallClock.epochMs())
+  let busy = busynessAt(fixedMs ?? wallClock.epochMs())
   let hourReadMs = 0
 
   const overlay = mountOverlay(overlayRoot, {
@@ -75,12 +83,12 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
   startFrameLoop(clock, (timeMs) => {
     const shift = rig.update(timeMs)
     if (life !== undefined) {
-      if (settings.hour === undefined && timeMs - hourReadMs > HOUR_EVERY_MS) {
-        hour = newYorkHour(wallClock.epochMs())
+      if (fixedMs === undefined && timeMs - hourReadMs > HOUR_EVERY_MS) {
+        busy = busynessAt(wallClock.epochMs())
         hourReadMs = timeMs
       }
       const stepSeconds = settings.still || lastFrameMs === undefined ? 0 : Math.min(LONGEST_STEP_SECONDS, (timeMs - lastFrameMs) / 1000)
-      life.town.update(stepSeconds, rig.groundInView(pixels.artSize, view), hour)
+      life.town.update(stepSeconds, rig.groundInView(pixels.artSize, view), busy)
       life.layer.draw(life.town.figures, life.town.figureCount)
       const { stats } = life.town
       // Tests read these: how many people and cars are simulated, and how many are beyond the margin (none).

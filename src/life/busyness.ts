@@ -1,5 +1,5 @@
-/** How busy the streets are through a New York day, as a share of the rush hours: [hour, busyness], in order. */
-const DAY: readonly (readonly [number, number])[] = [
+/** How busy the streets are through a weekday in New York, as a share of the rush hours: [hour, busyness], in order. */
+const WEEKDAY: readonly (readonly [number, number])[] = [
   [0, 0.25],
   [5, 0.12],
   [7, 0.6],
@@ -13,28 +13,28 @@ const DAY: readonly (readonly [number, number])[] = [
   [24, 0.25]
 ]
 
-/** How busy the streets are at an hour of the day, from 0 to 1. */
-export function busyness(hour: number): number {
+/** A weekend sleeps in, fills the park in the afternoon and stays out late. */
+const WEEKEND: readonly (readonly [number, number])[] = [
+  [0, 0.4],
+  [5, 0.1],
+  [8, 0.2],
+  [10.5, 0.55],
+  [13, 0.9],
+  [15, 1],
+  [18, 0.9],
+  [20.5, 0.8],
+  [22.5, 0.6],
+  [24, 0.4]
+]
+
+/** How busy the streets are at an hour of the day, on a weekday or at the weekend, from 0 to 1. */
+export function busyness(hour: number, weekend: boolean): number {
+  const day = weekend ? WEEKEND : WEEKDAY
   const wrapped = ((hour % 24) + 24) % 24
-  for (let index = 1; index < DAY.length; index++) {
-    const [toHour, to] = DAY[index] as readonly [number, number]
-    const [fromHour, from] = DAY[index - 1] as readonly [number, number]
+  for (let index = 1; index < day.length; index++) {
+    const [toHour, to] = day[index] as readonly [number, number]
+    const [fromHour, from] = day[index - 1] as readonly [number, number]
     if (wrapped <= toHour) return from + ((to - from) * (wrapped - fromHour)) / (toHour - fromHour)
   }
-  return DAY[0]?.[1] ?? 0
-}
-
-const NEW_YORK_TIME = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York",
-  hour: "numeric",
-  minute: "numeric",
-  hourCycle: "h23"
-})
-
-/** The hour of the day in New York at a moment given in milliseconds since 1970, with minutes as a fraction. */
-export function newYorkHour(epochMs: number): number {
-  const parts = NEW_YORK_TIME.formatToParts(epochMs)
-  const hour = Number(parts.find(({ type }) => type === "hour")?.value ?? 0)
-  const minute = Number(parts.find(({ type }) => type === "minute")?.value ?? 0)
-  return hour + minute / 60
+  return day[0]?.[1] ?? 0
 }

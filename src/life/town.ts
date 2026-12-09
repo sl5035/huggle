@@ -1,7 +1,6 @@
 import type { TownPlan } from "../decor/plan"
 import { createRandom } from "../platform/random"
 import { createAmbient } from "./ambient"
-import { busyness } from "./busyness"
 import { createFigureBuffer, type Figure } from "./figure"
 import { createRegion, growRegion, inRegion, type Region } from "./region"
 import { createTraffic, type Traffic } from "./traffic"
@@ -26,8 +25,8 @@ export interface Town {
   readonly stats: TownStats
   readonly walkers: Walkers
   readonly traffic: Traffic
-  /** Moves the town on by dt seconds, at an hour of the day in New York, around the ground the view shows. */
-  update(dtSeconds: number, view: Region, hour: number): void
+  /** Moves the town on by dt seconds around the ground the view shows, as busy as a share of the rush hours. */
+  update(dtSeconds: number, view: Region, busyness: number): void
 }
 
 /** The life of the streets: people, cars, pets and weather in the part of the map near the view, from a seed. */
@@ -51,12 +50,11 @@ export function createTown(plan: TownPlan, seed: number): Town {
     stats,
     walkers,
     traffic,
-    update(dtSeconds, view, hour) {
+    update(dtSeconds, view, busyness) {
       timeSeconds += dtSeconds
       growRegion(view, MARGIN_METERS, live)
-      const busy = busyness(hour)
-      walkers.update(dtSeconds, timeSeconds, live, view, busy)
-      traffic.update(dtSeconds, timeSeconds, live, view, busy)
+      walkers.update(dtSeconds, timeSeconds, live, view, busyness)
+      traffic.update(dtSeconds, timeSeconds, live, view, busyness)
       buffer.count = 0
       walkers.draw(buffer)
       traffic.draw(buffer)

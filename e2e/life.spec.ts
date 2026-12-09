@@ -47,7 +47,7 @@ async function differingPixels(page: Page, first: Buffer, second: Buffer): Promi
 }
 
 test("the streets come alive: with the view held still, every frame differs from the one before", async ({ page }) => {
-  await page.goto("/?hour=17.5")
+  await page.goto("/?date=2026-06-10&hour=17.5")
   await expect(page.locator("#scene[data-map='drawn']")).toBeAttached()
   // The crossing of Fifth Avenue and Waverly Place, at the arch's north-east corner.
   await dragBy(page, -448, 240)
@@ -68,7 +68,7 @@ test("the streets come alive: with the view held still, every frame differs from
 })
 
 test("held still, the town draws the same frame again and again", async ({ page }) => {
-  await page.goto("/?still&hour=13")
+  await page.goto("/?still&date=2026-06-10&hour=13")
   await expect(page.locator("#scene[data-map='drawn']")).toBeAttached()
   await page.addStyleTag({ content: "#overlay { visibility: hidden }" })
   await nextFrames(page)
@@ -79,7 +79,7 @@ test("held still, the town draws the same frame again and again", async ({ page 
 
 test("only the view and a margin round it are alive, however far it pans or zooms", async ({ page }) => {
   test.setTimeout(90_000)
-  await page.goto("/?hour=17.5")
+  await page.goto("/?date=2026-06-10&hour=17.5")
   await expect(page.locator("#scene[data-map='drawn']")).toBeAttached()
   await page.waitForTimeout(500)
   const street = await counts(page)
