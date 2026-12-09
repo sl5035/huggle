@@ -7,13 +7,13 @@ describe("parseLifeSettings", () => {
   })
 
   it("runs at the hour in New York with nothing given", () => {
-    expect(parseLifeSettings("")).toEqual({ still: false, hour: undefined, date: undefined, empty: false })
+    expect(parseLifeSettings("")).toEqual({ still: false, hour: undefined, date: undefined, empty: false, weather: undefined })
   })
 
   it("holds still and fixes the hour when asked", () => {
-    expect(parseLifeSettings("?still&hour=13")).toEqual({ still: true, hour: 13, date: undefined, empty: false })
-    expect(parseLifeSettings("?hour=0")).toEqual({ still: false, hour: 0, date: undefined, empty: false })
-    expect(parseLifeSettings("?hour=23.99")).toEqual({ still: false, hour: 23.99, date: undefined, empty: false })
+    expect(parseLifeSettings("?still&hour=13")).toEqual({ still: true, hour: 13, date: undefined, empty: false, weather: undefined })
+    expect(parseLifeSettings("?hour=0")).toEqual({ still: false, hour: 0, date: undefined, empty: false, weather: undefined })
+    expect(parseLifeSettings("?hour=23.99")).toEqual({ still: false, hour: 23.99, date: undefined, empty: false, weather: undefined })
   })
 
   it("fixes the day when asked", () => {
@@ -31,7 +31,21 @@ describe("parseLifeSettings", () => {
   })
 
   it("leaves the town out when asked for empty streets", () => {
-    expect(parseLifeSettings("?empty")).toEqual({ still: false, hour: undefined, date: undefined, empty: true })
+    expect(parseLifeSettings("?empty")).toEqual({ still: false, hour: undefined, date: undefined, empty: true, weather: undefined })
+  })
+
+  it("fixes the weather when asked", () => {
+    expect(parseLifeSettings("?weather=rain").weather).toBe("rain")
+    expect(parseLifeSettings("?still&weather=fog&hour=13").weather).toBe("fog")
+  })
+
+  it("warns of a weather it does not know and keeps the weather in New York", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    for (const weather of ["Rain", "hail", ""]) {
+      expect(parseLifeSettings(`?weather=${weather}`).weather, weather).toBeUndefined()
+    }
+    expect(warn).toHaveBeenCalledTimes(3)
+    expect(warn.mock.calls[0]?.[0]).toContain("weather = Rain is not one of clear, cloudy, rain, snow, fog")
   })
 
   it("warns of an hour outside the day and keeps the hour in New York", () => {

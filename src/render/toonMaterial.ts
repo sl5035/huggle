@@ -2,6 +2,7 @@ import * as THREE from "three"
 import { PALETTE } from "../art/palette"
 import { TONES, type ToneName } from "../art/tones"
 import type { Daylight } from "../life/daylight"
+import type { Weather } from "../life/weather"
 import { linearColor } from "../meshing/color"
 
 /**
@@ -10,6 +11,22 @@ import { linearColor } from "../meshing/color"
  */
 const GOLDEN_SHARE = 0.6
 const NIGHT_SHARE = 0.8
+/** Under a full overcast, the steps of light close this far toward a dim one, as the sky lights everything from all round. */
+const CLOUD_FLATTEN = 0.7
+const CLOUD_SHADE = 0.2
+/** How far snow covers, and rain darkens, what faces the sky, in the heaviest of each. */
+const SNOW_SHARE = 1
+const WET_SHARE = 0.12
+/** Snow keeps this much of the hue beneath it: cream snow on blue metal turned it grey. */
+const SNOW_OWN_SHARE = 0.25
+/** Fog in the street, and at the height above which it thins no further: tall buildings rise out of it. */
+const FOG_LOW_SHARE = 0.75
+const FOG_HIGH_SHARE = 0.35
+const FOG_TOP_METERS = 30
+/** Fog leans each colour this far toward a pale shade of its own hue, the rest toward the fog's own colour. */
+const FOG_OWN_SHARE = 0.6
+/** How far fog leans toward the night sky after dark. */
+const NIGHT_FOG_SHARE = 0.85
 
 /** A tone as a colour for a uniform: tones mix in sRGB, and uniforms hold linear light. */
 export function toneColor(name: ToneName): THREE.Color {
@@ -18,15 +35,27 @@ export function toneColor(name: ToneName): THREE.Color {
   return new THREE.Color().setRGB(red, green, blue, THREE.LinearSRGBColorSpace)
 }
 
+const DAY_FOG = toneColor("fog")
+const NIGHT_FOG = toneColor("skyNight")
+
+/** The colour of fog at a share of the night: pale lavender by day, the night sky's purple after dark. */
+export function fogColor(night: number, into: THREE.Color): THREE.Color {
+  return into.copy(DAY_FOG).lerp(NIGHT_FOG, night * NIGHT_FOG_SHARE)
+}
+
 export interface ToonMaterial {
   readonly material: THREE.ShaderMaterial
-  /** Lights everything drawn with it as the daylight says: where the light comes from, how golden, how dark, which windows lit. */
-  light(daylight: Daylight): void
+  /**
+   * Lights everything drawn with it as the daylight and weather say: where the light comes from, how golden, how dark,
+   * which windows lit, how overcast, and how much snow, rain and fog.
+   */
+  light(daylight: Daylight, weather: Readonly<Weather>): void
 }
 
 /**
  * Flat colour in four steps of light, the darker steps mixed toward shadow purple, leaning gold at the ends of the day
- * and purple after dark, when windows and lamps light up. It also writes each pixel's normal to a second image, for the
+ * and purple after dark, when windows and lamps light up, and flattened, snowed on, wet or fogged as the weather has it.
+ * It also writes each pixel's normal to a second image, for the
  * outline pass. metersPerArtPixel is shared with the renderer that sets it. On an instanced mesh, each copy is placed
  * by its matrix and tinted by its colour.
  */
@@ -39,6 +68,12 @@ export function createToonMaterial(metersPerArtPixel: THREE.IUniform<number>): T
     golden: { value: 0 },
     night: { value: 0 },
     windowsLit: { value: 0 },
+    clouds: { value: 0 },
+    rain: { value: 0 },
+    snow: { value: 0 },
+    snowColor: { value: toneColor("snow") },
+    fog: { value: 0 },
+    fogColor: { value: fogColor(0, new THREE.Color()) },
     metersPerArtPixel
   }
   const material = new THREE.ShaderMaterial({
@@ -57,6 +92,7 @@ export function createToonMaterial(metersPerArtPixel: THREE.IUniform<number>): T
       out vec3 surfaceColor;
       out vec3 surfaceNormal;
       out float surfaceGlow;
+      out float surfaceHeight;
       void main() {
         #ifdef USE_INSTANCING
           vec3 placed = (instanceMatrix * vec4(position, 1.0)).xyz;
@@ -73,6 +109,7 @@ export function createToonMaterial(metersPerArtPixel: THREE.IUniform<number>): T
         #else
           surfaceColor = color;
         #endif
+        surfaceHeight = placed.y;
         vec3 turned = mat3(modelViewMatrix) * placed;
         vec3 moved = modelViewMatrix[3].xyz;
         vec2 art = floor(turned.xy / metersPerArtPixel * 16.0 + 0.5) / 16.0 + round(moved.xy / metersPerArtPixel);
@@ -87,26 +124,52 @@ export function createToonMaterial(metersPerArtPixel: THREE.IUniform<number>): T
       uniform float golden;
       uniform float night;
       uniform float windowsLit;
+      uniform float clouds;
+      uniform float rain;
+      uniform float snow;
+      uniform vec3 snowColor;
+      uniform float fog;
+      uniform vec3 fogColor;
       in vec3 surfaceColor;
       in vec3 surfaceNormal;
       in float surfaceGlow;
+      in float surfaceHeight;
       layout(location = 0) out vec4 outColor;
       layout(location = 1) out vec4 outNormal;
       void main() {
         vec3 normal = normalize(surfaceNormal);
         float light = dot(normal, sunDirection);
         float shade = light >= 0.6 ? 0.0 : light >= 0.3 ? 0.16 : light >= 0.0 ? 0.3 : 0.42;
+        float sunlit = 1.0 - shade / 0.42;
+        shade = mix(shade, ${CLOUD_SHADE.toFixed(2)}, clouds * ${CLOUD_FLATTEN.toFixed(2)});
+        vec3 base = surfaceColor;
+        #ifndef USE_INSTANCING
+          // Snow settles on what faces the sky, but traffic keeps the dark road clear; rain darkens it all. Figures
+          // move too much for either to stay on them.
+          float upward = step(0.7, normal.y);
+          float settles = smoothstep(0.15, 0.25, dot(base, vec3(0.2126, 0.7152, 0.0722)));
+          vec3 snowHue = base / max(max(base.r, base.g), base.b) * max(max(snowColor.r, snowColor.g), snowColor.b);
+          vec3 snowy = mix(snowColor, snowHue, ${SNOW_OWN_SHARE.toFixed(2)});
+          base = mix(base, snowy, snow * ${SNOW_SHARE.toFixed(2)} * upward * settles);
+          base = mix(base, shadowColor, rain * ${WET_SHARE.toFixed(2)} * upward);
+        #endif
         // A low sun gilds the faces it lights. Gold on a blue surface would turn it grey, so it gilds a surface only as
         // far as its red outweighs its blue.
-        float sunlit = 1.0 - shade / 0.42;
-        float warm = clamp(1.0 + (surfaceColor.r - surfaceColor.b) * 4.0, 0.0, 1.0);
-        vec3 color = mix(surfaceColor, goldenColor, golden * ${GOLDEN_SHARE.toFixed(2)} * sunlit * warm);
+        float warm = clamp(1.0 + (base.r - base.b) * 4.0, 0.0, 1.0);
+        vec3 color = mix(base, goldenColor, golden * ${GOLDEN_SHARE.toFixed(2)} * sunlit * warm);
         color = mix(color, shadowColor, shade);
         color = mix(color, shadowColor, night * ${NIGHT_SHARE.toFixed(2)});
         // A glow of 255 is a lamp, in its own colour all night; 1 to 254 a window, lit once that share of windows is.
         float glowByte = floor(surfaceGlow * 255.0 + 0.5);
         if (windowsLit > 0.0 && glowByte > 254.5) color = surfaceColor;
         else if (windowsLit > 0.0 && glowByte > 0.5 && (glowByte - 1.0) / 253.0 <= windowsLit) color = glowColor;
+        // One fog colour over everything would turn the colours opposite it grey, so fog lifts each colour mostly toward
+        // its own hue at the fog's lightness.
+        float fogLight = max(max(fogColor.r, fogColor.g), fogColor.b);
+        vec3 ownHue = color / max(max(max(color.r, color.g), color.b), 0.001) * fogLight;
+        vec3 mist = mix(fogColor, ownHue, ${FOG_OWN_SHARE.toFixed(2)});
+        float low = 1.0 - clamp(surfaceHeight / ${FOG_TOP_METERS.toFixed(1)}, 0.0, 1.0);
+        color = mix(color, mist, fog * mix(${FOG_HIGH_SHARE.toFixed(2)}, ${FOG_LOW_SHARE.toFixed(2)}, low));
         outColor = vec4(color, 1.0);
         outNormal = vec4(normal * 0.5 + 0.5, 1.0);
       }
@@ -114,11 +177,17 @@ export function createToonMaterial(metersPerArtPixel: THREE.IUniform<number>): T
   })
   return {
     material,
-    light(daylight) {
+    light(daylight, weather) {
       uniforms.sunDirection.value.set(daylight.sunX, daylight.sunY, daylight.sunZ)
-      uniforms.golden.value = daylight.golden
+      // Cloud hides the low sun that gilds the city.
+      uniforms.golden.value = daylight.golden * (1 - weather.clouds)
       uniforms.night.value = daylight.night
       uniforms.windowsLit.value = daylight.windowsLit
+      uniforms.clouds.value = weather.clouds
+      uniforms.rain.value = weather.rain
+      uniforms.snow.value = weather.snow
+      uniforms.fog.value = weather.fog
+      fogColor(daylight.night, uniforms.fogColor.value)
     }
   }
 }

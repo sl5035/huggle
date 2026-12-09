@@ -6,12 +6,14 @@ import { fixedMoment, newYorkTime } from "./life/newYorkTime"
 import { createRegion } from "./life/region"
 import { parseLifeSettings } from "./life/settings"
 import { createTown, type Town } from "./life/town"
+import { approachWeather, NAMED_WEATHER, NEW_YORK_WEATHER_URL, readWeather, type Weather } from "./life/weather"
 import type { MapRequest, MapResponse } from "./meshing/messages"
 import { createSystemClock, createWallClock } from "./platform/clock"
 import { startFrameLoop } from "./platform/frameLoop"
+import { fetchJson } from "./platform/http"
 import { createCameraRig, streetMetersPerArtPixel } from "./render/cameraRig"
 import type { LifeLayer } from "./render/lifeLayer"
-import { createEmptyScene, createMapScene, lightSky, type MapScene } from "./render/mapScene"
+import { createEmptyScene, createMapScene, createSkyLight, type MapScene } from "./render/mapScene"
 import { createPixelRenderer } from "./render/pixelRenderer"
 import { listenForViewInput } from "./ui/input"
 import { mountOverlay } from "./ui/overlay"
@@ -25,6 +27,8 @@ const LONGEST_STEP_SECONDS = 0.1
 /** New York's clock is read this often, and the hour moved on by the wall clock in between. */
 const HOUR_EVERY_MS = 10_000
 const MS_PER_HOUR = 3_600_000
+/** New York's weather is asked for this often: its stations report every few minutes to an hour. */
+const WEATHER_EVERY_MS = 10 * 60_000
 
 function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
   const clock = createSystemClock()
@@ -52,6 +56,23 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
   let busy = busyness(cityTime.hour, cityTime.weekend)
   let hourReadMs = 0
   const daylight = createDaylight()
+  const lightSky = createSkyLight()
+  const namedWeather = settings.weather === undefined ? undefined : NAMED_WEATHER[settings.weather]
+  // The weather named in the address from the start; otherwise clear until New York's is read, which then rolls in.
+  const weatherRead: Weather = { ...(namedWeather ?? NAMED_WEATHER.clear) }
+  const weather: Weather = { ...weatherRead }
+  let weatherAskedMs: number | undefined
+  let lifeSeconds = 0
+  const askForWeather = (): void => {
+    void fetchJson(NEW_YORK_WEATHER_URL)
+      .then((answer) => {
+        const read = readWeather(answer, wallClock.epochMs())
+        if (read !== undefined) Object.assign(weatherRead, read)
+      })
+      .catch(() => {
+        // The weather is only scenery: offline, or with the service down, it stays as it was until the next ask.
+      })
+  }
 
   const overlay = mountOverlay(overlayRoot, {
     showFrameRate: import.meta.env.DEV,
@@ -91,12 +112,19 @@ function start(canvas: HTMLCanvasElement, overlayRoot: HTMLElement): void {
       busy = busyness(cityTime.hour, cityTime.weekend)
       hourReadMs = timeMs
     }
+    if (namedWeather === undefined && (weatherAskedMs === undefined || timeMs - weatherAskedMs > WEATHER_EVERY_MS)) {
+      weatherAskedMs = timeMs
+      askForWeather()
+    }
+    approachWeather(weather, weatherRead, lastFrameMs === undefined ? 0 : (timeMs - lastFrameMs) / 1000)
+    const stepSeconds = settings.still || lastFrameMs === undefined ? 0 : Math.min(LONGEST_STEP_SECONDS, (timeMs - lastFrameMs) / 1000)
+    lifeSeconds += stepSeconds
     daylightAt(nowMs, cityTime.hour + (nowMs - cityTimeMs) / MS_PER_HOUR, daylight)
-    if (map === undefined) lightSky(scene, daylight)
-    else map.light(daylight)
+    if (map === undefined) lightSky(scene, daylight, weather)
+    else map.light(daylight, weather)
+    pixels.fall(weather, daylight.night, lifeSeconds)
     if (life !== undefined) {
-      const stepSeconds = settings.still || lastFrameMs === undefined ? 0 : Math.min(LONGEST_STEP_SECONDS, (timeMs - lastFrameMs) / 1000)
-      life.town.update(stepSeconds, rig.groundInView(pixels.artSize, view), busy)
+      life.town.update(stepSeconds, rig.groundInView(pixels.artSize, view), busy, weather)
       life.layer.draw(life.town.figures, life.town.figureCount)
       const { stats } = life.town
       // Tests read these: how many people and cars are simulated, and how many are beyond the margin (none).

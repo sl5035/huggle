@@ -37,6 +37,18 @@ Tested in `test/scripts/` on small files written for the tests.
 - **Trees** from the Forestry points that stand whole (`tpstructure` "Full"), with the species and the trunk diameter in centimetres.
 - Only the tags the drawing will read are kept, so the file stays about 1 MB.
 
+## The weather
+
+The one call the app makes at runtime. It is not map data, and nothing of it is kept in `data/`.
+
+| Source | What we take | Licence and what it asks |
+|---|---|---|
+| National Weather Service API (`api.weather.gov`) | The latest 12 observations at station KJRB, New York Downtown Manhattan (`-74.009, 40.7012`), 3 km south of the arch: the time, the description, what is falling and how hard, the cloud layers and the visibility in metres | A work of the US government, in the public domain: free to use with no key, and no credit asked, though it is credited anyway. The service asks clients to name themselves in a User-Agent header, which a browser does not let a page set. |
+
+- **Asked from the browser,** through `platform/http.ts`, when the app opens and every 10 minutes after; `?weather=` sets the weather by hand and asks for nothing. The request names only the station. The service sees the address it comes from, as any server does; the native app should ask through Huggle's own server.
+- **Checked on the way in.** `readWeather` in `src/life/weather.ts` reads only the fields above, with zod, and takes the newest observation that reports anything if it is under three hours old: about one in seven reports nothing at all. Tested in `test/life/weather.test.ts` on a real observation of light rain, cut down, and samples written for the tests.
+- **Central Park's own station (KNYC) was passed over:** on 2026-12-08 its latest observation was three hours old and reported no sky.
+
 ## What answers from here
 
 Checked on 2026-12-08 from the development machine.

@@ -5,6 +5,7 @@ import { createFigureBuffer, type Figure } from "./figure"
 import { createRegion, growRegion, inRegion, type Region } from "./region"
 import { createTraffic, type Traffic } from "./traffic"
 import { createWalkers, type Walkers } from "./walkers"
+import { outdoorShare, umbrellaShare, type Weather } from "./weather"
 
 /** Beyond the edge of the view, the streets stay alive this far, so people and cars come in from off screen. */
 export const MARGIN_METERS = 25
@@ -25,8 +26,11 @@ export interface Town {
   readonly stats: TownStats
   readonly walkers: Walkers
   readonly traffic: Traffic
-  /** Moves the town on by dt seconds around the ground the view shows, as busy as a share of the rush hours. */
-  update(dtSeconds: number, view: Region, busyness: number): void
+  /**
+   * Moves the town on by dt seconds around the ground the view shows, as busy as a share of the rush hours: fewer people
+   * go out in rain or snow, and in rain most carry umbrellas.
+   */
+  update(dtSeconds: number, view: Region, busyness: number, weather: Readonly<Weather>): void
 }
 
 /** The life of the streets: people, cars, pets and weather in the part of the map near the view, from a seed. */
@@ -50,13 +54,13 @@ export function createTown(plan: TownPlan, seed: number): Town {
     stats,
     walkers,
     traffic,
-    update(dtSeconds, view, busyness) {
+    update(dtSeconds, view, busyness, weather) {
       timeSeconds += dtSeconds
       growRegion(view, MARGIN_METERS, live)
-      walkers.update(dtSeconds, timeSeconds, live, view, busyness)
+      walkers.update(dtSeconds, timeSeconds, live, view, busyness * outdoorShare(weather))
       traffic.update(dtSeconds, timeSeconds, live, view, busyness)
       buffer.count = 0
-      walkers.draw(buffer)
+      walkers.draw(buffer, umbrellaShare(weather))
       traffic.draw(buffer)
       ambient.draw(buffer, timeSeconds, live)
       stats.walkers = walkers.count

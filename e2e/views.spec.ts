@@ -1,29 +1,20 @@
 import { expect, type Page, test } from "@playwright/test"
 import { PALETTE } from "../src/art/palette"
 import { t } from "../src/ui/strings"
-import { dragBy, isNeutral, meanOfDarkest, nextFrames, type ScreenshotSummary, summarize } from "./screenshots"
+import { dragBy, isNeutral, meanOfDarkest, nextFrames, type ScreenshotSummary, summarizeView } from "./screenshots"
 
 /** The darkest 2% of a view: outlines, and the shaded sides of trees and buildings. */
 const DARKEST_SHARE = 0.02
 
-/** The page with the town held still at one on a Wednesday afternoon, so each view is the same on every run. */
-const LIVELY = "/?still&date=2026-06-10&hour=13"
+/** The page with the town held still at one on a clear Wednesday afternoon, so each view is the same on every run. */
+const LIVELY = "/?still&date=2026-06-10&hour=13&weather=clear"
 /** The map alone at the same moment: people wear dark browns and reds that are colours, not shadows. */
-const EMPTY = "/?empty&date=2026-06-10&hour=13"
+const EMPTY = "/?empty&date=2026-06-10&hour=13&weather=clear"
 
 async function open(page: Page, address: string): Promise<void> {
   await page.goto(address)
   await expect(page.locator("#scene[data-map='drawn']")).toBeAttached()
   await nextFrames(page)
-}
-
-/** The view as it stands, without the credit and the buttons: the browser draws those with smoothing. */
-async function summarizeView(page: Page): Promise<ScreenshotSummary> {
-  const overlay = page.locator("#overlay")
-  await overlay.evaluate((element) => element.style.setProperty("visibility", "hidden"))
-  const summary = await summarize(page, await page.screenshot())
-  await overlay.evaluate((element) => element.style.removeProperty("visibility"))
-  return summary
 }
 
 /**

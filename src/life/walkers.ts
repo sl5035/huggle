@@ -1,4 +1,4 @@
-import { DOG_COATS, LOOK_COUNT, SITTER_DROP_METERS } from "../art/figures"
+import { DOG_COATS, LOOK_COUNT, SITTER_DROP_METERS, UMBRELLAS } from "../art/figures"
 import { BENCH_SEAT_METERS } from "../art/models"
 import type { StreetNetwork, WalkwayKind } from "../decor/network"
 import type { Doorway, PropPlacement } from "../decor/plan"
@@ -107,10 +107,13 @@ export interface Walkers {
   readonly count: number
   /** Moves everyone on by dt seconds at a moment, wakes the walkways in the live region, and lets go of those who leave it. */
   update(dtSeconds: number, timeSeconds: number, live: Region, view: Region, busyness: number): void
-  draw(buffer: FigureBuffer): void
+  /** Adds everyone out of doors to the frame, the given share of them under an umbrella. */
+  draw(buffer: FigureBuffer, umbrellas: number): void
 }
 
 const SEATS_PER_BENCH = 2
+/** Sets apart the hash that decides who carries an umbrella from the others drawn from a person's number. */
+const UMBRELLA_SALT = 4241
 const between = (range: readonly [number, number], unit: number): number => range[0] + (range[1] - range[0]) * unit
 
 function spotsOf(doors: readonly Doorway[], benches: readonly PropPlacement[]): Spot[] {
@@ -519,7 +522,14 @@ export function createWalkers(
       count = kept
       if (dtSeconds > 0 && count < target) topUp(live, view)
     },
-    draw(buffer) {
+    draw(buffer, umbrellas) {
+      const shelter = (figure: { x: number; y: number; z: number; heading: number }, look: number): boolean => {
+        if (hashUnit(look, UMBRELLA_SALT) >= umbrellas) return true
+        const umbrella = addFigure(buffer, "umbrella", figure.x, figure.y, figure.z, figure.heading)
+        if (umbrella === undefined) return false
+        umbrella.tint = UMBRELLAS[look % UMBRELLAS.length] ?? "trimDark"
+        return true
+      }
       for (let index = 0; index < count; index++) {
         const walker = list[index] as Walker
         if (walker.mode === "inside") continue
@@ -537,6 +547,7 @@ export function createWalkers(
           if (sitter === undefined) return
           sitter.variant = walker.look % 4
           sitter.look = walker.look
+          if (!shelter(sitter, walker.look)) return
           continue
         }
         const figure = addFigure(buffer, "walker", walker.x, WALKING.groundMeters, walker.z, walker.heading)
@@ -544,6 +555,7 @@ export function createWalkers(
         figure.variant = walker.look % 4
         figure.look = walker.look
         figure.phase = walker.phase
+        if (!shelter(figure, walker.look)) return
         if (walker.dog < 0 || (walker.mode !== "walk" && walker.mode !== "wait")) continue
         const alongX = Math.sin(walker.heading)
         const alongZ = Math.cos(walker.heading)

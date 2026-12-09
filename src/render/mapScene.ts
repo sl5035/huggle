@@ -1,13 +1,15 @@
 import * as THREE from "three"
 import { PALETTE } from "../art/palette"
 import type { Daylight } from "../life/daylight"
+import type { Weather } from "../life/weather"
 import type { MapMesh } from "../meshing/mapMesh"
 import { createLifeLayer, type LifeLayer } from "./lifeLayer"
-import { createToonMaterial, toneColor } from "./toonMaterial"
+import { createToonMaterial, fogColor, toneColor } from "./toonMaterial"
 
 const DAY_SKY = new THREE.Color(PALETTE.sky)
 const GOLDEN_SKY = toneColor("skyGolden")
 const NIGHT_SKY = toneColor("skyNight")
+const CLOUDY_SKY = toneColor("skyCloudy")
 /** How far the sky turns toward its sunset colour as the sun touches the horizon. */
 const SKY_GOLDEN_SHARE = 0.6
 
@@ -18,13 +20,23 @@ export function createEmptyScene(): THREE.Scene {
   return scene
 }
 
-/** Colours the sky behind the map for the daylight: blue by day, warm as the sun sets, deep purple after dark. */
-export function lightSky(scene: THREE.Scene, daylight: Daylight): void {
-  if (!(scene.background instanceof THREE.Color)) return
-  scene.background
-    .copy(DAY_SKY)
-    .lerp(GOLDEN_SKY, daylight.golden * SKY_GOLDEN_SHARE)
-    .lerp(NIGHT_SKY, daylight.night)
+export type SkyLight = (scene: THREE.Scene, daylight: Daylight, weather: Readonly<Weather>) => void
+
+/**
+ * Colours the sky behind the map for the daylight and weather: blue by day, lavender under cloud, warm as the sun sets
+ * through a clear sky, deep purple after dark, and the colour of the fog in fog.
+ */
+export function createSkyLight(): SkyLight {
+  const fogged = new THREE.Color()
+  return (scene, daylight, weather) => {
+    if (!(scene.background instanceof THREE.Color)) return
+    scene.background
+      .copy(DAY_SKY)
+      .lerp(CLOUDY_SKY, weather.clouds)
+      .lerp(GOLDEN_SKY, daylight.golden * SKY_GOLDEN_SHARE * (1 - weather.clouds))
+      .lerp(NIGHT_SKY, daylight.night)
+      .lerp(fogColor(daylight.night, fogged), weather.fog)
+  }
 }
 
 /** Numbers a vertex that the page lets go of once they are on the GPU: the decorated map runs to hundreds of megabytes. */
@@ -38,8 +50,8 @@ function uploadedThenDropped(attribute: THREE.BufferAttribute): THREE.BufferAttr
 export interface MapScene {
   scene: THREE.Scene
   life: LifeLayer
-  /** Lights the map and its life as the daylight says. */
-  light(daylight: Daylight): void
+  /** Lights the map and its life as the daylight and weather say. */
+  light(daylight: Daylight, weather: Readonly<Weather>): void
 }
 
 /**
@@ -49,6 +61,7 @@ export interface MapScene {
 export function createMapScene(mesh: MapMesh, metersPerArtPixel: THREE.IUniform<number>): MapScene {
   const scene = createEmptyScene()
   const toon = createToonMaterial(metersPerArtPixel)
+  const lightSky = createSkyLight()
   for (const chunk of mesh.chunks) {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute("position", uploadedThenDropped(new THREE.BufferAttribute(chunk.positions, 3)))
@@ -65,9 +78,9 @@ export function createMapScene(mesh: MapMesh, metersPerArtPixel: THREE.IUniform<
   return {
     scene,
     life,
-    light(daylight) {
-      toon.light(daylight)
-      lightSky(scene, daylight)
+    light(daylight, weather) {
+      toon.light(daylight, weather)
+      lightSky(scene, daylight, weather)
     }
   }
 }

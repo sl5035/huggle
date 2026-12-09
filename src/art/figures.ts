@@ -39,6 +39,7 @@ export type FigureKind =
   | "bus"
   | "balloon"
   | "plane"
+  | "umbrella"
 
 function box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, tone: ToneName | Slot, swing?: Swing): FigureBox {
   return swing === undefined ? { from: [x0, y0, z0], to: [x1, y1, z1], tone } : { from: [x0, y0, z0], to: [x1, y1, z1], tone, swing }
@@ -211,6 +212,14 @@ const PLANE: FigureModel = [
   box(-4, 1.6, -9, 4, 1.9, -7, "trim")
 ]
 
+/** An umbrella held up in a person's right hand, its canopy in the figure's tint, drawn where the person stands. */
+const UMBRELLA: FigureModel = [
+  box(0.36, 1.0, -0.03, 0.42, 2.74, 0.03, "trimDark"),
+  box(-0.8, 2.72, -0.8, 0.8, 2.86, 0.8, "tint"),
+  box(-0.5, 2.86, -0.5, 0.5, 3.0, 0.5, "tint"),
+  box(-0.04, 3.0, -0.04, 0.04, 3.12, 0.04, "trimDark")
+]
+
 /** Every figure the life of the streets draws, by kind; a walker or sitter takes one of four hair styles. */
 export const FIGURES: Readonly<Record<FigureKind, readonly FigureModel[]>> = {
   walker: [0, 1, 2, 3].map((style) => person(style, false)),
@@ -227,7 +236,8 @@ export const FIGURES: Readonly<Record<FigureKind, readonly FigureModel[]>> = {
   taxi: [car(true)],
   bus: [BUS],
   balloon: [BALLOON],
-  plane: [PLANE]
+  plane: [PLANE],
+  umbrella: [UMBRELLA]
 }
 
 /** How far above the seat of a bench a sitter's figure stands: its hips sit 0.82 m up its body. */
@@ -251,6 +261,16 @@ export const SHIRTS: readonly ToneName[] = [
 export const PANTS: readonly ToneName[] = ["awningSlate", "trimDark", "wood", "woodLight", "signDeep", "awningSlate"]
 export const DOG_COATS: readonly ToneName[] = ["wood", "woodLight", "trim", "trimDark", "hairBlonde", "hairBrown"]
 export const CAT_COATS: readonly ToneName[] = ["trimDark", "fruitOrange", "trim", "hairSilver", "wood"]
+export const UMBRELLAS: readonly ToneName[] = [
+  "awningPink",
+  "awningRed",
+  "flowerYellow",
+  "awningSlate",
+  "awningGreen",
+  "flagViolet",
+  "shirtSky",
+  "trimDark"
+]
 export const CAR_PAINT: readonly ToneName[] = [
   "awningRed",
   "awningSlate",

@@ -1,5 +1,7 @@
 import * as THREE from "three"
 import { PALETTE } from "../art/palette"
+import type { Weather } from "../life/weather"
+import { fogColor, toneColor } from "./toonMaterial"
 
 export interface ArtSize {
   width: number
@@ -36,6 +38,8 @@ export interface PixelRenderer {
   resize(cssWidth: number, cssHeight: number, devicePixelRatio: number): void
   /** Sizes an orthographic camera to the drawn image, margin included, at the given ground scale. */
   fitCamera(camera: THREE.OrthographicCamera, metersPerArtPixel: number): void
+  /** Sets what falls in front of the city, rain or snow, and how fog softens its outlines, at a share of the night. */
+  fall(weather: Readonly<Weather>, night: number, timeSeconds: number): void
   render(scene: THREE.Scene, camera: THREE.Camera, shift: SubPixelShift): void
 }
 
@@ -47,6 +51,18 @@ const OUTLINE_STEP_METERS = 1
 const HIGHLIGHT_LIFT = 1.5
 /** How far a silhouette leans toward shadow purple: less, and green, its opposite, outlined in grey. */
 const OUTLINE_SHARE = 0.85
+/** In the thickest fog, outlines lean this far toward its colour. */
+const FOGGED_OUTLINE_SHARE = 0.25
+/** Rain, in art pixels and seconds: streaks this long, one pixel across for every four down, a share of them falling. */
+const RAIN_LENGTH = 4
+const RAIN_SPEED = 110
+const RAIN_SHARE = 0.35
+/** Snow: a flake in this share of squares this many art pixels wide, drifting down and swaying side to side. */
+const SNOW_CELL = 11
+const SNOW_SPEED = 16
+const SNOW_SHARE = 0.8
+/** After dark, rain and snow lean this far toward shadow purple, lit only by the street. */
+const NIGHT_FALL_SHARE = 0.5
 
 function fullScreen(material: THREE.ShaderMaterial): THREE.Scene {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
@@ -78,8 +94,18 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
     depthRangeMeters: { value: 1 },
     metersPerArtPixel: { value: 1 },
     worldToView: { value: new THREE.Matrix3() },
-    outlineColor: { value: new THREE.Color(PALETTE.shadowPurple) }
+    outlineColor: { value: new THREE.Color(PALETTE.shadowPurple) },
+    artOrigin: { value: new THREE.Vector2() },
+    fallSeconds: { value: 0 },
+    rain: { value: 0 },
+    rainColor: { value: toneColor("rain") },
+    snow: { value: 0 },
+    snowColor: { value: toneColor("snow") }
   }
+  const shadow = new THREE.Color(PALETTE.shadowPurple)
+  const rainTone = toneColor("rain")
+  const snowTone = toneColor("snow")
+  const fogged = new THREE.Color()
   const outlineScene = fullScreen(
     new THREE.ShaderMaterial({
       uniforms: outlineUniforms,
@@ -92,16 +118,25 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
         uniform float metersPerArtPixel;
         uniform mat3 worldToView;
         uniform vec3 outlineColor;
+        uniform vec2 artOrigin;
+        uniform float fallSeconds;
+        uniform float rain;
+        uniform vec3 rainColor;
+        uniform float snow;
+        uniform vec3 snowColor;
         float depthAt(ivec2 pixel) { return texelFetch(depthImage, pixel, 0).r * depthRangeMeters; }
         vec3 normalAt(ivec2 pixel) { return texelFetch(normalImage, pixel, 0).xyz * 2.0 - 1.0; }
-        void main() {
-          ivec2 pixel = ivec2(gl_FragCoord.xy);
-          vec3 color = texelFetch(colorImage, pixel, 0).rgb;
-          // The sky has no surface to outline: nothing was drawn there, and its normal is only the clear colour.
-          if (texelFetch(depthImage, pixel, 0).r == 1.0) {
-            gl_FragColor = vec4(color, 1.0);
-            return;
-          }
+        // A number in [0, 1) from two whole numbers and a salt, the same on every frame.
+        float unitOf(int a, int b, uint salt) {
+          uint value = uint(a + 16777216) * 0x9e3779b9u ^ (uint(b + 16777216) + salt) * 0x85ebca6bu;
+          value ^= value >> 16;
+          value *= 0x7feb352du;
+          value ^= value >> 15;
+          value *= 0x846ca68bu;
+          value ^= value >> 16;
+          return float(value) / 4294967296.0;
+        }
+        vec3 outlined(vec3 color, ivec2 pixel) {
           float depth = depthAt(pixel);
           vec3 normal = normalAt(pixel);
           vec3 viewNormal = worldToView * normal;
@@ -121,9 +156,42 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
             if (step > -0.5 && dot(normal, neighbourNormal) < 0.9 && dot(viewNormal, offset) < -0.01 &&
                 dot(normal - neighbourNormal, vec3(1.0)) > 0.1) crease = true;
           }
-          if (silhouette) color = mix(color, outlineColor, ${OUTLINE_SHARE.toFixed(2)});
-          else if (crease) color = min(color * ${HIGHLIGHT_LIFT.toFixed(2)}, vec3(1.0));
-          gl_FragColor = vec4(color, 1.0);
+          if (silhouette) return mix(color, outlineColor, ${OUTLINE_SHARE.toFixed(2)});
+          if (crease) return min(color * ${HIGHLIGHT_LIFT.toFixed(2)}, vec3(1.0));
+          return color;
+        }
+        // Rain and snow fall in front of everything, on a pattern fixed to the ground so they pan with the city.
+        vec3 fallen(vec3 color, ivec2 pixel) {
+          ivec2 ground = pixel - ivec2(artOrigin);
+          if (rain > 0.0) {
+            // Each drop slides down its own slanted lane, so the lane is the same along the whole streak.
+            int lane = int(floor(float(ground.x) - float(ground.y) / 4.0));
+            float period = 24.0 + 40.0 * unitOf(lane, 0, 1u);
+            float along = float(ground.y) + fallSeconds * ${RAIN_SPEED.toFixed(1)} + period * unitOf(lane, 0, 2u);
+            int drop = int(floor(along / period));
+            bool falling = unitOf(lane, drop, 3u) < rain * ${RAIN_SHARE.toFixed(2)};
+            if (falling && along - float(drop) * period < ${RAIN_LENGTH.toFixed(1)}) return rainColor;
+          }
+          if (snow > 0.0) {
+            vec2 drifted = vec2(ground) + vec2(0.0, fallSeconds * ${SNOW_SPEED.toFixed(1)});
+            ivec2 cell = ivec2(floor(drifted / ${SNOW_CELL.toFixed(1)}));
+            if (unitOf(cell.x, cell.y, 4u) < snow * ${SNOW_SHARE.toFixed(2)}) {
+              float sway = 1.5 * sin(fallSeconds * 1.3 + 6.283 * unitOf(cell.x, cell.y, 5u));
+              vec2 spot = vec2(unitOf(cell.x, cell.y, 6u), unitOf(cell.x, cell.y, 7u)) * ${(SNOW_CELL - 5).toFixed(1)} + 2.0;
+              vec2 flake = floor(vec2(cell) * ${SNOW_CELL.toFixed(1)} + spot + vec2(sway, 0.0));
+              vec2 offset = floor(drifted) - flake;
+              float size = unitOf(cell.x, cell.y, 8u) < 0.3 ? 2.0 : 1.0;
+              if (offset.x >= 0.0 && offset.y >= 0.0 && offset.x < size && offset.y < size) return snowColor;
+            }
+          }
+          return color;
+        }
+        void main() {
+          ivec2 pixel = ivec2(gl_FragCoord.xy);
+          vec3 color = texelFetch(colorImage, pixel, 0).rgb;
+          // The sky has no surface to outline: nothing was drawn there, and its normal is only the clear colour.
+          if (texelFetch(depthImage, pixel, 0).r < 1.0) color = outlined(color, pixel);
+          gl_FragColor = vec4(fallen(color, pixel), 1.0);
         }
       `,
       depthTest: false,
@@ -190,12 +258,27 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
       outlineUniforms.depthRangeMeters.value = camera.far - camera.near
       outlineUniforms.metersPerArtPixel.value = metersPerArtPixel
     },
+    fall(weather, night, timeSeconds) {
+      outlineUniforms.rain.value = weather.rain
+      outlineUniforms.snow.value = weather.snow
+      outlineUniforms.fallSeconds.value = timeSeconds
+      outlineUniforms.rainColor.value.copy(rainTone).lerp(shadow, night * NIGHT_FALL_SHARE)
+      outlineUniforms.snowColor.value.copy(snowTone).lerp(shadow, night * NIGHT_FALL_SHARE)
+      outlineUniforms.outlineColor.value.copy(shadow).lerp(fogColor(night, fogged), weather.fog * FOGGED_OUTLINE_SHARE)
+    },
     render(scene, camera, shift) {
       const perArtPixel = upscaleUniforms.devicePixelsPerArtPixel.value
       upscaleUniforms.shiftDevicePixels.value.set(Math.round(shift.x * perArtPixel), Math.round(shift.y * perArtPixel))
       renderer.setRenderTarget(sceneTarget)
       renderer.render(scene, camera)
       outlineUniforms.worldToView.value.setFromMatrix4(camera.matrixWorldInverse)
+      // Where the ground's origin was drawn, in whole art pixels, as the scene's corners were placed.
+      const origin = camera.matrixWorldInverse.elements
+      const metersPerArtPixel = outlineUniforms.metersPerArtPixel.value
+      outlineUniforms.artOrigin.value.set(
+        Math.round((origin[12] ?? 0) / metersPerArtPixel),
+        Math.round((origin[13] ?? 0) / metersPerArtPixel)
+      )
       renderer.setRenderTarget(outlineTarget)
       renderer.render(outlineScene, quadCamera)
       renderer.setRenderTarget(null)
