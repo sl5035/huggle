@@ -1,41 +1,15 @@
-import { expect, type Page, test } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 import { PALETTE } from "../src/art/palette"
-import { dragBy, isNeutral, meanOfDarkest, type ScreenshotSummary, summarize } from "./screenshots"
-
-/** MacDougal Street's shops and walk-ups, as the views see them: windows, signs and lamps in one frame. */
-async function shoppingStreet(page: Page, address: string, name: string): Promise<ScreenshotSummary> {
-  await page.goto(address)
-  await expect(page.locator("#scene[data-map='drawn']")).toBeAttached()
-  await dragBy(page, 6560, -630)
-  await page.screenshot({ path: `screenshots/${name}.png` })
-  const overlay = page.locator("#overlay")
-  await overlay.evaluate((element) => element.style.setProperty("visibility", "hidden"))
-  const summary = await summarize(page, await page.screenshot())
-  await overlay.evaluate((element) => element.style.removeProperty("visibility"))
-  return summary
-}
-
-/** The mean colour of a whole picture. */
-function meanColor({ colorCounts }: ScreenshotSummary): { r: number; g: number; b: number; lightness: number } {
-  const total = { r: 0, g: 0, b: 0, count: 0 }
-  for (const [hex, count] of Object.entries(colorCounts)) {
-    total.r += Number.parseInt(hex.slice(1, 3), 16) * count
-    total.g += Number.parseInt(hex.slice(3, 5), 16) * count
-    total.b += Number.parseInt(hex.slice(5, 7), 16) * count
-    total.count += count
-  }
-  const [r, g, b] = [total.r / total.count, total.g / total.count, total.b / total.count]
-  return { r, g, b, lightness: 0.2126 * r + 0.7152 * g + 0.0722 * b }
-}
+import { isNeutral, meanColor, meanOfDarkest, type ScreenshotSummary, shoppingStreet } from "./screenshots"
 
 const lit = (summary: ScreenshotSummary): number => summary.colorCounts[PALETTE.windowGlow] ?? 0
 
 test("the light follows the day in New York: golden at sunset, dark with lit windows at night, fewer by dawn", async ({ page }) => {
   // Wednesday 10 June 2026: the sun is high at one, sets at 8:26 pm, and is still down at half past four.
-  const noon = await shoppingStreet(page, "/?empty&date=2026-06-10&hour=13", "daylight-noon")
-  const golden = await shoppingStreet(page, "/?empty&date=2026-06-10&hour=19.75", "daylight-golden")
-  const night = await shoppingStreet(page, "/?empty&date=2026-06-10&hour=22.5", "daylight-night")
-  const smallHours = await shoppingStreet(page, "/?empty&date=2026-06-10&hour=4.5", "daylight-small-hours")
+  const noon = await shoppingStreet(page, "/?empty&date=2026-06-10&hour=13&weather=clear", "daylight-noon")
+  const golden = await shoppingStreet(page, "/?empty&date=2026-06-10&hour=19.75&weather=clear", "daylight-golden")
+  const night = await shoppingStreet(page, "/?empty&date=2026-06-10&hour=22.5&weather=clear", "daylight-night")
+  const smallHours = await shoppingStreet(page, "/?empty&date=2026-06-10&hour=4.5&weather=clear", "daylight-small-hours")
 
   for (const [name, summary] of [
     ["noon", noon],

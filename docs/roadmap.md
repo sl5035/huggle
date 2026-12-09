@@ -14,7 +14,7 @@ This page may name steps by number; code comments, commits and pull requests nev
 | 3. Life layer | Done 2026-12-08 |
 | 4. Zoom levels | Next |
 | 5. Friends and the huggle | |
-| 6. Time of day and weather | Time of day built, ahead of steps 4 and 5 at the owner's request; weather next |
+| 6. Time of day and weather | Built, ahead of steps 4 and 5 at the owner's request |
 | 7. Couples and trust (proposed) | Waiting on the owner |
 
 ## 0. Foundations (done)
@@ -143,7 +143,17 @@ Built so far, the time of day:
 
 Checked on an Apple M5 Pro in Chrome: the sun rises, sets and stands at midday where New York's almanac puts it, in June and December, to within half a degree. On MacDougal Street, golden hour is warmer than noon, 10:30 pm is under three quarters as light and leans purple, with lit windows and lamps on over 3% of the picture, and 4:30 am has fewer than half as many; no view has a grey pixel, and in each the darkest 2% lean purple. At 1 pm in June the views change by 3% to 10% of their pixels, outlines mostly, and 20% at the farthest zoom, where trees are mostly outline. Panning for 10 s ran at 59.9 fps at street zoom and at the farthest, against 59.6 and 59.8 before.
 
-Open: pools of lamplight on the ground would warm the park at night, which reads flatter than the streets.
+Then the weather, from New York's own, as the owner chose on 2026-12-08:
+
+- The app asks the National Weather Service for the latest observations at its Downtown Manhattan station, 3 km south of the arch, when it opens and every 10 minutes after. It reads the newest that reports anything, if it is under three hours old, as cloud, rain, snow and fog from 0 to 1: the station's cloud layers, what it says is falling and how hard, and how far it can see. An answer it cannot read is reported in the console and changes nothing; a call that fails changes nothing either, so the weather stays clear until a reading arrives, and a change rolls in over a few seconds. The request carries nothing about the person using it, though the service, like any server, sees the address it comes from.
+- `?weather=clear`, `cloudy`, `rain`, `snow` or `fog` sets the weather by hand and asks for nothing, which is how every browser test opens.
+- Under cloud the steps of light close toward a dim one, the low sun no longer gilds, and the sky turns lavender. Rain falls as slanted streaks of light blue, one art pixel wide and four long, and darkens what faces the sky. Snow drifts down in flakes of one and two pixels and settles on roofs, sidewalks, grass and tree tops, but not on the dark road, which traffic keeps clear. Fog lies thickest in the street and thins toward the roofs. Rain and snow fall on a pattern fixed to the ground, so they pan with the city, and after dark they lean toward purple.
+- Steady rain sends nearly two in five people indoors and puts most of the rest under umbrellas in eight colours; light rain sends one in five. Steady snow sends one in five indoors.
+- Fog over everything in one colour turned the colours opposite it grey, lavender fog on green grass most of all, so fog lifts each colour mostly toward a pale shade of its own hue, and settled snow keeps a quarter of the hue beneath it: cream snow on blue metal went grey.
+
+Checked on an Apple M5 Pro in Chrome: on MacDougal Street, no weather has a grey pixel, and in each the darkest 2% lean purple. Cloud closes the gap between lit and shaded faces by a fifth and dims the street; rain covers over 1% of the picture; snow falls and lies, lightening the street; fog cuts that gap to two fifths. In rain, fewer people are out and most carry umbrellas. A light rain served by the test itself, with no network, rolls in within seconds from the one address the app asks; a call that fails leaves the frame pixel for pixel as clear, with nothing logged by the app. Unit tests read a real observation of light rain and samples of the service's answers. Panning for 10 s ran at 59.9 fps at street zoom in rain, and at 60.0 and 59.2 fps at the farthest zoom in snow over two runs, the lower with one pause of 117 ms; in clear weather, 59.9 at street zoom and 59.9 to 60.0 at the farthest.
+
+Open: pools of lamplight on the ground would warm the park at night, which reads flatter than the streets, and greener at night in the rain. Snow lies only while it falls, as the weather the app reads says nothing of what fell before.
 
 ## 7. Couples and trust (proposed)
 
@@ -166,5 +176,4 @@ Asked of the owner on 2026-12-08 and not yet answered. Until they are, the work 
 | Is the test area right: about 0.75 × 0.65 km, from `-74.0035, 40.7280` to `-73.9945, 40.7340`? It holds the park, the NYU blocks to University Place, and the West Village to Seventh Avenue South. | That area |
 | Should it reach west to the Hudson River Park piers, for water and boats at street zoom? | No |
 | Outside the test area, what does zooming in show? | The storybook view only: the clouds do not part there |
-| May real New York weather come from the National Weather Service (free, no key, sent only New York's coordinates)? | Weather set by hand |
 | Which licence, if any, does the code take? | None: all rights reserved |

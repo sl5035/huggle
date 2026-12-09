@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { Figure } from "../../src/life/figure"
 import { growRegion, inRegion, type Region } from "../../src/life/region"
 import { createTown, MARGIN_METERS, type Town } from "../../src/life/town"
+import { NAMED_WEATHER, type Weather } from "../../src/life/weather"
 import { gridStreets, madeUpTown, regionAround } from "./madeUpTown"
 
 const TOWN = madeUpTown(gridStreets(600, 100), {
@@ -10,8 +11,8 @@ const TOWN = madeUpTown(gridStreets(600, 100), {
 // The ground a 1280 × 800 window shows at street zoom: 427 × 267 art pixels at 0.15 m, looking down the grid at 16°.
 const STREET_VIEW = regionAround(0, 0, 42, 47)
 
-function run(town: Town, view: Region, seconds: number, busyness = 1): void {
-  for (let step = 0; step < seconds * 60; step++) town.update(1 / 60, view, busyness)
+function run(town: Town, view: Region, seconds: number, busyness = 1, weather: Weather = NAMED_WEATHER.clear): void {
+  for (let step = 0; step < seconds * 60; step++) town.update(1 / 60, view, busyness, weather)
 }
 
 function everyoneIn(town: Town, region: Region): boolean {
@@ -71,11 +72,41 @@ describe("createTown", () => {
     expect(at(0.15).stats.cars * 2).toBeLessThan(at(1).stats.cars)
   })
 
+  it("sends people indoors in rain and snow, and opens umbrellas over most of those out in rain", () => {
+    const outIn = (weather: Weather): Town => {
+      const town = createTown(TOWN, 1)
+      run(town, STREET_VIEW, 1, 1, weather)
+      return town
+    }
+    const clear = outIn(NAMED_WEATHER.clear)
+    const rain = outIn(NAMED_WEATHER.rain)
+    const snow = outIn(NAMED_WEATHER.snow)
+    expect(rain.stats.walkers).toBeLessThan(clear.stats.walkers * 0.75)
+    expect(snow.stats.walkers).toBeLessThan(clear.stats.walkers * 0.9)
+    expect(snow.stats.walkers).toBeGreaterThan(rain.stats.walkers)
+    expect(rain.stats.cars).toBe(clear.stats.cars)
+
+    const kinds = (town: Town, kind: Figure["kind"]): Figure[] =>
+      town.figures.slice(0, town.figureCount).filter((figure) => figure.kind === kind)
+    expect(kinds(clear, "umbrella")).toHaveLength(0)
+    expect(kinds(snow, "umbrella")).toHaveLength(0)
+    const people = [...kinds(rain, "walker"), ...kinds(rain, "sitter")]
+    const umbrellas = kinds(rain, "umbrella")
+    expect(umbrellas.length).toBeGreaterThan(people.length * 0.7)
+    expect(umbrellas.length).toBeLessThan(people.length)
+    // Each is held over someone, where they stand and facing their way.
+    for (const umbrella of umbrellas) {
+      const holder = people.find(({ x, z }) => x === umbrella.x && z === umbrella.z)
+      expect(holder?.y).toBe(umbrella.y)
+      expect(holder?.heading).toBe(umbrella.heading)
+    }
+  })
+
   it("holds everything still when no time passes", () => {
     const town = createTown(TOWN, 1)
-    town.update(0, STREET_VIEW, 0.85)
+    town.update(0, STREET_VIEW, 0.85, NAMED_WEATHER.rain)
     const before = town.figures.slice(0, town.figureCount).map((figure) => ({ ...figure }))
-    for (let frame = 0; frame < 30; frame++) town.update(0, STREET_VIEW, 0.85)
+    for (let frame = 0; frame < 30; frame++) town.update(0, STREET_VIEW, 0.85, NAMED_WEATHER.rain)
     expect(town.figures.slice(0, town.figureCount).map((figure) => ({ ...figure }))).toEqual(before)
   })
 })

@@ -1,12 +1,17 @@
 import { z } from "zod"
 import type { CalendarDate } from "./newYorkTime"
+import { WEATHER_NAMES, type WeatherName } from "./weather"
 
-/** How the life of the streets runs: still holds time where it starts, hour and date fix the moment, and empty leaves it out. */
+/**
+ * How the life of the streets runs: still holds time where it starts, hour and date fix the moment, empty leaves it out,
+ * and weather fixes the weather instead of asking for New York's.
+ */
 export interface LifeSettings {
   still: boolean
   hour: number | undefined
   date: CalendarDate | undefined
   empty: boolean
+  weather: WeatherName | undefined
 }
 
 // An empty value would otherwise coerce to midnight.
@@ -23,10 +28,12 @@ const DATE = z
     const calendar = new Date(Date.UTC(year, month - 1, day))
     return calendar.getUTCMonth() === month - 1 && calendar.getUTCDate() === day
   })
+const WEATHER = z.enum(WEATHER_NAMES)
 
 /**
  * The settings in a page's query string: `?still` for a frame that never moves, `?hour=17.5` and `?date=2026-06-10` for
- * a fixed moment in New York, and `?empty` for the map alone, which tests read for colours that only the map has.
+ * a fixed moment in New York, `?empty` for the map alone, which tests read for colours that only the map has, and
+ * `?weather=rain` for a fixed weather.
  */
 export function parseLifeSettings(search: string): LifeSettings {
   const query = new URLSearchParams(search)
@@ -40,10 +47,16 @@ export function parseLifeSettings(search: string): LifeSettings {
   if (parsedDate !== undefined && !parsedDate.success) {
     console.warn(`date = ${date} is not a day written as YYYY-MM-DD: the day in New York is used instead`)
   }
+  const weather = query.get("weather")
+  const parsedWeather = weather === null ? undefined : WEATHER.safeParse(weather)
+  if (parsedWeather !== undefined && !parsedWeather.success) {
+    console.warn(`weather = ${weather} is not one of ${WEATHER_NAMES.join(", ")}: the weather in New York is used instead`)
+  }
   return {
     still: query.has("still"),
     hour: parsedHour?.success === true ? parsedHour.data : undefined,
     date: parsedDate?.success === true ? parsedDate.data : undefined,
-    empty: query.has("empty")
+    empty: query.has("empty"),
+    weather: parsedWeather?.success === true ? parsedWeather.data : undefined
   }
 }

@@ -5,7 +5,7 @@ import { colorEdges, isNeutral, summarize } from "./screenshots"
 
 test("draws the real blocks in whole art pixels, in the palette, with the map credit", async ({ page }) => {
   // The town held still, so the edges counted are the same on every run.
-  await page.goto("/?still&date=2026-06-10&hour=13")
+  await page.goto("/?still&date=2026-06-10&hour=13&weather=clear")
   await expect(page.locator("#scene[data-map='drawn']")).toBeAttached()
   await expect(page.getByRole("link", { name: "© OpenStreetMap contributors" })).toBeVisible()
   await expect(page.getByRole("status")).toHaveCount(0)

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test"
+import { expect, type Page } from "@playwright/test"
 
 /** What the pixel checks need from one screenshot, worked out in the page so megabytes of pixels never cross to Node. */
 export interface ScreenshotSummary {
@@ -131,4 +131,35 @@ export function meanOfDarkest(colorCounts: Readonly<Record<string, number>>, sha
     total.count += taken
   }
   return { r: total.r / total.count, g: total.g / total.count, b: total.b / total.count }
+}
+
+/** MacDougal Street's shops and walk-ups, as the views see them: windows, signs and lamps in one frame. */
+export async function shoppingStreet(page: Page, address: string, name: string): Promise<ScreenshotSummary> {
+  await page.goto(address)
+  await expect(page.locator("#scene[data-map='drawn']")).toBeAttached()
+  await dragBy(page, 6560, -630)
+  await page.screenshot({ path: `screenshots/${name}.png` })
+  return summarizeView(page)
+}
+
+/** The view as it stands, without the credit and the buttons: the browser draws those with smoothing. */
+export async function summarizeView(page: Page): Promise<ScreenshotSummary> {
+  const overlay = page.locator("#overlay")
+  await overlay.evaluate((element) => element.style.setProperty("visibility", "hidden"))
+  const summary = await summarize(page, await page.screenshot())
+  await overlay.evaluate((element) => element.style.removeProperty("visibility"))
+  return summary
+}
+
+/** The mean colour of a whole picture. */
+export function meanColor({ colorCounts }: ScreenshotSummary): { r: number; g: number; b: number; lightness: number } {
+  const total = { r: 0, g: 0, b: 0, count: 0 }
+  for (const [hex, count] of Object.entries(colorCounts)) {
+    total.r += Number.parseInt(hex.slice(1, 3), 16) * count
+    total.g += Number.parseInt(hex.slice(3, 5), 16) * count
+    total.b += Number.parseInt(hex.slice(5, 7), 16) * count
+    total.count += count
+  }
+  const [r, g, b] = [total.r / total.count, total.g / total.count, total.b / total.count]
+  return { r, g, b, lightness: 0.2126 * r + 0.7152 * g + 0.0722 * b }
 }
