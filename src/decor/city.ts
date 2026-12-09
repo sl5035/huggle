@@ -1,4 +1,4 @@
-import { createProjection, type GroundPoint, WASHINGTON_SQUARE_ARCH } from "../geo/projection"
+import { createProjection, type GroundPoint, type LonLat } from "../geo/projection"
 import type { MapArea } from "../map/schema"
 import { createRandom } from "../platform/random"
 import { archBlocks, isArch } from "./arch"
@@ -26,7 +26,8 @@ import {
   type ShopfrontStyle,
   shopfrontFor,
   shopfrontParts,
-  shopfrontWidthFor
+  shopfrontWidthFor,
+  signName
 } from "./shopfronts"
 import { furnitureFor, isPath, nearestOnSegments, pointsAlong, type RoadSegment, roadWidth, toward, treeProp } from "./street"
 
@@ -133,9 +134,12 @@ function widenShops(wall: FrontWall): void {
   }
 }
 
-/** Everything the decoration rules put on an area's map: facades, shopfronts, roofs, street furniture and trees. */
-export function planCity(area: MapArea): CityPlan {
-  const projection = createProjection(WASHINGTON_SQUARE_ARCH)
+/**
+ * Everything the decoration rules put on an area's map: facades, shopfronts, roofs, street furniture and trees, in metres
+ * from origin.
+ */
+export function planCity(area: MapArea, origin: LonLat): CityPlan {
+  const projection = createProjection(origin)
   const toGround = ([lon, lat]: readonly [number, number]): GroundPoint => projection.toGround({ lon, lat })
   const town: TownPlan = {
     network: { junctions: [], points: [], walkways: [], lanes: [], turns: [], heads: [] },
@@ -274,7 +278,7 @@ export function planCity(area: MapArea): CityPlan {
       best = { wall, distance, centre }
     }
     if (best === undefined) continue
-    const name = place.tags["name"]
+    const name = signName(place.tags)
     const stretch = freeStretch(best.wall, best.centre)
     if (stretch === undefined) continue
     best.wall.taken.push(stretch)

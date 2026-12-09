@@ -1,9 +1,10 @@
 import { PALETTE } from "../art/palette"
+import type { Place } from "../geo/places"
 import { t } from "./strings"
 
 export interface Overlay {
   frameDrawn(timeMs: number): void
-  /** Shows the hour in New York the map is lit for, and whether it holds an hour picked or follows the clock. */
+  /** Shows the hour on the map's clocks it is lit for, and whether it holds an hour picked or follows the clock. */
   showHour(hour: number, held: boolean): void
   mapLoaded(): void
   mapFailed(): void
@@ -40,14 +41,21 @@ export function clockLabel(hour: number): string {
  */
 export function mountOverlay(
   root: HTMLElement,
-  options: { showFrameRate: boolean; turn: (direction: 1 | -1) => void; pickHour: (hour: number | undefined) => void }
+  options: {
+    sources: Place["sources"]
+    showFrameRate: boolean
+    turn: (direction: 1 | -1) => void
+    pickHour: (hour: number | undefined) => void
+  }
 ): Overlay {
   for (const [name, color] of Object.entries(PALETTE)) {
     document.documentElement.style.setProperty(`--${name}`, color)
   }
 
-  const credit = element("a", "credit", t("attribution.openStreetMap"))
-  credit.href = "https://www.openstreetmap.org/copyright"
+  const global = options.sources === "global"
+  const credit = element("a", "credit", t(global ? "attribution.openStreetMapAndOverture" : "attribution.openStreetMap"))
+  // Overture's page credits OpenStreetMap too, and each source of its buildings and businesses.
+  credit.href = global ? "https://docs.overturemaps.org/attribution/" : "https://www.openstreetmap.org/copyright"
   credit.target = "_blank"
   credit.rel = "noopener"
 

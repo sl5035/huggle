@@ -6,7 +6,7 @@ describe("parseLifeSettings", () => {
     vi.restoreAllMocks()
   })
 
-  it("runs at the hour in New York with nothing given", () => {
+  it("runs at the local hour with nothing given", () => {
     expect(parseLifeSettings("")).toEqual({ still: false, hour: undefined, date: undefined, empty: false, weather: undefined })
   })
 
@@ -21,7 +21,7 @@ describe("parseLifeSettings", () => {
     expect(parseLifeSettings("?date=2028-02-29").date).toEqual({ year: 2028, month: 2, day: 29 })
   })
 
-  it("warns of a day that is not on the calendar and keeps the day in New York", () => {
+  it("warns of a day that is not on the calendar and keeps the local day", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
     for (const date of ["2026-13-01", "2026-02-29", "2026-6-10", "june", ""]) {
       expect(parseLifeSettings(`?date=${date}`).date, date).toBeUndefined()
@@ -39,7 +39,7 @@ describe("parseLifeSettings", () => {
     expect(parseLifeSettings("?still&weather=fog&hour=13").weather).toBe("fog")
   })
 
-  it("warns of a weather it does not know and keeps the weather in New York", () => {
+  it("warns of a weather it does not know and keeps the real weather", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
     for (const weather of ["Rain", "hail", ""]) {
       expect(parseLifeSettings(`?weather=${weather}`).weather, weather).toBeUndefined()
@@ -48,7 +48,7 @@ describe("parseLifeSettings", () => {
     expect(warn.mock.calls[0]?.[0]).toContain("weather = Rain is not one of clear, cloudy, rain, snow, fog")
   })
 
-  it("warns of an hour outside the day and keeps the hour in New York", () => {
+  it("warns of an hour outside the day and keeps the local hour", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
     for (const hour of ["24", "-1", "noon", ""]) {
       expect(parseLifeSettings(`?hour=${hour}`).hour, hour).toBeUndefined()

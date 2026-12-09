@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
 import type { Bbox, Position } from "../../scripts/geometry"
-import { type BuildingFacts, type OsmElement, osmToFeatures, parseHeightMeters, parseOsm } from "../../scripts/osm"
+import { type BuildingFacts, type OsmElement, osmToFeatures, osmTrees, parseHeightMeters, parseOsm } from "../../scripts/osm"
 
 const BBOX: Bbox = [-74, 40.73, -73.99, 40.74]
-const NO_FACTS = new Map<string, BuildingFacts>()
+const NO_FACTS = (): BuildingFacts | undefined => undefined
 
 /** Nodes for each corner of each ring, then one way per ring; ids start at 1 for nodes and 100 for ways. */
 function elements(ways: { corners: Position[]; tags?: Record<string, string>; closed?: boolean }[]): OsmElement[] {
@@ -61,9 +61,9 @@ describe("parseOsm", () => {
 })
 
 describe("osmToFeatures", () => {
-  it("takes a building's height from its tag, then NYC's footprints, then its levels", () => {
+  it("takes a building's height from its tag, then another source's facts, then its levels, and says which it guessed", () => {
     const facts = new Map<string, BuildingFacts>([["42", { heightMeters: 21, yearBuilt: 1899 }]])
-    const { features } = osmToFeatures(
+    const { features, guessedHeights } = osmToFeatures(
       elements([
         { corners: square(-73.999, 40.731), tags: { building: "yes", height: "30" } },
         { corners: square(-73.997, 40.731), tags: { building: "yes", "nycdoitt:bin": "42" } },
@@ -71,11 +71,12 @@ describe("osmToFeatures", () => {
         { corners: square(-73.993, 40.731), tags: { building: "yes" } }
       ]),
       BBOX,
-      facts
+      (_id, tags) => facts.get(tags["nycdoitt:bin"] ?? "")
     )
     expect(features.map((feature) => (feature.properties.kind === "building" ? feature.properties.heightMeters : null))).toEqual([
       30, 21, 16, 10
     ])
+    expect(guessedHeights).toEqual([features[3]?.properties.id])
     expect(features[1]?.properties).toMatchObject({ yearBuilt: 1899 })
   })
 
@@ -211,5 +212,25 @@ describe("osmToFeatures", () => {
     expect(features).toHaveLength(1)
     expect(features[0]?.properties.id).toBe("relation/7")
     expect(features[0]?.geometry.coordinates).toHaveLength(2)
+  })
+})
+
+describe("osmTrees", () => {
+  it("stands the trees inside the area, with their species and trunk", () => {
+    const trees = osmTrees(
+      [
+        { type: "node", id: 1, lon: -73.995, lat: 40.735, tags: { natural: "tree", species: "Ginkgo biloba", circumference: "1.2" } },
+        { type: "node", id: 2, lon: -73.996, lat: 40.736, tags: { natural: "tree", genus: "Prunus" } },
+        { type: "node", id: 3, lon: -73.997, lat: 40.737, tags: { natural: "tree" } },
+        { type: "node", id: 4, lon: -74.01, lat: 40.735, tags: { natural: "tree" } },
+        { type: "node", id: 5, lon: -73.995, lat: 40.735, tags: { amenity: "bench" } }
+      ],
+      BBOX
+    )
+    expect(trees.map(({ properties }) => properties)).toEqual([
+      { kind: "tree", id: "node/1", species: "Ginkgo biloba", trunkDiameterCm: 38 },
+      { kind: "tree", id: "node/2", species: "Prunus" },
+      { kind: "tree", id: "node/3" }
+    ])
   })
 })

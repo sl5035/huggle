@@ -7,7 +7,8 @@ import {
   SHOPFRONT_WIDTH,
   shopfrontFor,
   shopfrontParts,
-  shopfrontWidthFor
+  shopfrontWidthFor,
+  signName
 } from "../../src/decor/shopfronts"
 
 const FRONT: WallFrame = { from: { x: 0, z: 0 }, to: { x: 12, z: 0 }, length: 12, along: { x: 1, z: 0 }, outward: { x: 0, z: 1 } }
@@ -80,6 +81,24 @@ describe("nameLines", () => {
     ["a character the letters cannot draw", "Café ☕"]
   ])("writes nothing for %s, even on the widest board", (_why, name) => {
     expect(nameLines(name, SHOPFRONT_WIDTH.widest - 0.3)).toBeUndefined()
+  })
+})
+
+describe("signName", () => {
+  it("is the shop's own name where the sign letters can draw it", () => {
+    expect(signName({ name: "Bosco", "name:en": "Bosco Cafe" })).toBe("Bosco")
+    expect(signName({ name: "Shmoné" })).toBe("Shmoné")
+  })
+
+  it("is the English name where they cannot draw its own", () => {
+    expect(signName({ name: "下北沢珈琲店", "name:en": "Shimokitazawa Coffee" })).toBe("Shimokitazawa Coffee")
+    expect(signName({ name: "リズムナイン(Rhythm9)", "name:en": "Rhythm 9" })).toBe("Rhythm 9")
+  })
+
+  it("is nothing when neither can be drawn, or there is no name", () => {
+    expect(signName({ name: "寿司" })).toBeUndefined()
+    expect(signName({ name: "寿司", "name:en": "寿司バー" })).toBeUndefined()
+    expect(signName({ amenity: "cafe" })).toBeUndefined()
   })
 })
 

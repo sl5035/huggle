@@ -17,7 +17,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "e2e": "playwright test",
-    "map:fetch": "node scripts/fetchMap.ts"
+    "map:fetch": "node scripts/fetchMap.ts",
+    "place:fetch": "node scripts/fetchPlace.ts"
   },
   "dependencies": {
     "earcut": "^3.2.4",
@@ -25,6 +26,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
     "@types/node": "^24.19.4",

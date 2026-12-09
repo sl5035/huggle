@@ -14,8 +14,8 @@ const scope = self as unknown as WorkerScope
 async function answer(request: MapRequest): Promise<void> {
   try {
     const area = parseMapArea(await fetchJson(request.url))
-    const plan = planCity(area)
-    const mesh = buildMapMesh(area, plan, request.signWords)
+    const plan = planCity(area, request.origin)
+    const mesh = buildMapMesh(area, plan, request.signWords, request.origin)
     const buffers = mesh.chunks.flatMap(({ positions, normals, colors, glows }) => [
       positions.buffer,
       normals.buffer,

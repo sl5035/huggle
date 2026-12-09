@@ -3,17 +3,21 @@ import { expect, test } from "@playwright/test"
 const MEASURE_MS = 10_000
 
 // Street zoom is the budget's case; the farthest zoom draws the whole map at once, the most there is to draw. Rain and
-// snow fall over every pixel of the view.
-for (const { zoom, keyPresses, weather } of [
-  { zoom: "street zoom", keyPresses: 0, weather: "clear" },
-  { zoom: "the farthest zoom", keyPresses: 20, weather: "clear" },
-  { zoom: "street zoom in rain", keyPresses: 0, weather: "rain" },
-  { zoom: "the farthest zoom in snow", keyPresses: 20, weather: "snow" }
+// snow fall over every pixel of the view. Shimokitazawa has twice the buildings and shops of the West Village.
+for (const { zoom, keyPresses, weather, place } of [
+  { zoom: "street zoom", keyPresses: 0, weather: "clear", place: "washington-square" },
+  { zoom: "the farthest zoom", keyPresses: 20, weather: "clear", place: "washington-square" },
+  { zoom: "street zoom in rain", keyPresses: 0, weather: "rain", place: "washington-square" },
+  { zoom: "the farthest zoom in snow", keyPresses: 20, weather: "snow", place: "washington-square" },
+  { zoom: "street zoom in the West Village from global data", keyPresses: 0, weather: "clear", place: "west-village" },
+  { zoom: "street zoom in Shimokitazawa", keyPresses: 0, weather: "clear", place: "shimokitazawa" },
+  { zoom: "the farthest zoom in Shimokitazawa", keyPresses: 20, weather: "clear", place: "shimokitazawa" },
+  { zoom: "street zoom in Yaba", keyPresses: 0, weather: "clear", place: "yaba" }
 ]) {
   test(`frame rate while panning for ${MEASURE_MS / 1000} s at ${zoom}`, async ({ page }) => {
     test.setTimeout(60_000)
     // A weekday's evening rush, the busiest hour, with the town moving.
-    await page.goto(`/?date=2026-06-10&hour=17.5&weather=${weather}`)
+    await page.goto(`/?place=${place}&date=2026-06-10&hour=17.5&weather=${weather}`)
     await expect(page.locator("#scene[data-map='drawn']")).toBeAttached()
     for (let press = 0; press < keyPresses; press++) await page.keyboard.press("-")
     const gpu = await page.evaluate(() => {

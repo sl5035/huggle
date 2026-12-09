@@ -1,12 +1,13 @@
 /** Every word a user can see, by key. A value may hold {placeholders}, which t() fills in. */
 export const STRINGS = {
   "attribution.openStreetMap": "© OpenStreetMap contributors",
+  "attribution.openStreetMapAndOverture": "© OpenStreetMap contributors, Overture Maps Foundation",
   "debug.framesPerSecond": "{count} fps",
   "map.loading": "Unfolding the neighborhood…",
   "map.failed": "The map didn't load. Reloading the page usually helps.",
   "view.turnLeft": "Turn the view left",
   "view.turnRight": "Turn the view right",
-  "time.slider": "Time of day in New York",
+  "time.slider": "Time of day on the map",
   "time.am": "{hour}:{minute} am",
   "time.pm": "{hour}:{minute} pm",
   "time.backToNow": "Back to now",

@@ -1,4 +1,4 @@
-import { WASHINGTON_SQUARE_ARCH } from "../geo/projection"
+import type { LonLat } from "../geo/projection"
 
 /** Where the sun stands seen from Washington Square: its height above the horizon, and its bearing clockwise from north. */
 export interface SunPosition {
@@ -47,8 +47,8 @@ const WINDOWS_BY_HOUR: readonly (readonly [number, number])[] = [
   [24, 0.45]
 ]
 
-/** The sun's position from its mean orbit, to about a hundredth of a degree, written into a position that is reused. */
-export function sunAt(epochMs: number, into: SunPosition): SunPosition {
+/** The sun's position over a place from its mean orbit, to about a hundredth of a degree, written into a position that is reused. */
+export function sunAt(epochMs: number, place: LonLat, into: SunPosition): SunPosition {
   const days = epochMs / DAY_MS - DAYS_TO_2000
   const meanLongitude = (280.46 + 0.9856474 * days) * RADIANS
   const meanAnomaly = (357.528 + 0.9856003 * days) * RADIANS
@@ -56,8 +56,8 @@ export function sunAt(epochMs: number, into: SunPosition): SunPosition {
   const obliquity = (23.439 - 0.0000004 * days) * RADIANS
   const rightAscension = Math.atan2(Math.cos(obliquity) * Math.sin(eclipticLongitude), Math.cos(eclipticLongitude))
   const declination = Math.asin(Math.sin(obliquity) * Math.sin(eclipticLongitude))
-  const hourAngle = (280.46061837 + 360.98564736629 * days + WASHINGTON_SQUARE_ARCH.lon) * RADIANS - rightAscension
-  const latitude = WASHINGTON_SQUARE_ARCH.lat * RADIANS
+  const hourAngle = (280.46061837 + 360.98564736629 * days + place.lon) * RADIANS - rightAscension
+  const latitude = place.lat * RADIANS
   const elevation = Math.asin(Math.sin(latitude) * Math.sin(declination) + Math.cos(latitude) * Math.cos(declination) * Math.cos(hourAngle))
   const azimuth = Math.atan2(-Math.sin(hourAngle), Math.tan(declination) * Math.cos(latitude) - Math.sin(latitude) * Math.cos(hourAngle))
   into.elevationDegrees = elevation / RADIANS
@@ -85,9 +85,9 @@ export function createDaylight(): Daylight {
   return { sun: { elevationDegrees: 90, azimuthDegrees: 180 }, sunX: 0, sunY: 1, sunZ: 0, golden: 0, night: 0, windowsLit: 0 }
 }
 
-/** The light at a moment and at the hour New York's clocks show then, written into a daylight that is reused. */
-export function daylightAt(epochMs: number, hour: number, into: Daylight): Daylight {
-  const sun = sunAt(epochMs, into.sun)
+/** The light over a place at a moment and at the hour its clocks show then, written into a daylight that is reused. */
+export function daylightAt(epochMs: number, hour: number, place: LonLat, into: Daylight): Daylight {
+  const sun = sunAt(epochMs, place, into.sun)
   const height = sun.elevationDegrees
   const [lowest, highest] = LIGHT_DEGREES
   const lightElevation = (lowest + (highest - lowest) * Math.min(1, Math.max(0, height / 60))) * RADIANS

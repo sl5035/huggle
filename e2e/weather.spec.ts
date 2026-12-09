@@ -1,8 +1,11 @@
 import { expect, test } from "@playwright/test"
 import { PALETTE } from "../src/art/palette"
 import { TONES, type ToneName } from "../src/art/tones"
-import { NEW_YORK_WEATHER_URL, WEATHER_NAMES, type WeatherName } from "../src/life/weather"
+import { PLACES } from "../src/geo/places"
+import { stationWeatherUrl, WEATHER_NAMES, type WeatherName } from "../src/life/weather"
 import { isNeutral, meanColor, meanOfDarkest, type ScreenshotSummary, shoppingStreet, summarizeView } from "./screenshots"
+
+const NEW_YORK_WEATHER_URL = stationWeatherUrl(PLACES["washington-square"].weatherStation)
 
 /** A Wednesday in December at one in the afternoon, held still so the rain and snow stop where they are. */
 const MOMENT = "still&date=2026-12-09&hour=13"

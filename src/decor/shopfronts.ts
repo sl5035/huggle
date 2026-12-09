@@ -197,6 +197,11 @@ function linesThatFit(words: readonly string[], widthMeters: number, mostLines: 
  * read, shortened as signs shorten them only when the full name does not fit. None for a name too long, with a
  * character the letters lack, or with a word Huggle never shows.
  */
+/** The name a shop's sign carries: its own, or its English one where the sign letters cannot draw its own. */
+export function signName(tags: Readonly<Record<string, string>>): string | undefined {
+  return [tags["name"], tags["name:en"]].find((name) => name !== undefined && signLettering(name) !== undefined)
+}
+
 export function nameLines(name: string | undefined, widthMeters: number, mostLines: 1 | 2 = 2): string[] | undefined {
   const lettered = name === undefined || UNCARING_WORDS.test(name) ? undefined : signLettering(name)
   if (lettered === undefined || lettered === "") return undefined
