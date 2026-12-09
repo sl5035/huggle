@@ -1,7 +1,7 @@
 import * as THREE from "three"
 import { PALETTE } from "../art/palette"
 import type { Weather } from "../life/weather"
-import { fogColor, toneColor } from "./toonMaterial"
+import { atNight, fogColor, toneColor } from "./toonMaterial"
 
 export interface ArtSize {
   width: number
@@ -61,7 +61,7 @@ const RAIN_SHARE = 0.35
 const SNOW_CELL = 11
 const SNOW_SPEED = 16
 const SNOW_SHARE = 0.8
-/** After dark, rain and snow lean this far toward shadow purple, lit only by the street. */
+/** After dark, rain and snow turn only this far into the night, lit by the street: settled snow hid the flakes. */
 const NIGHT_FALL_SHARE = 0.5
 
 function fullScreen(material: THREE.ShaderMaterial): THREE.Scene {
@@ -262,9 +262,9 @@ export function createPixelRenderer(canvas: HTMLCanvasElement): PixelRenderer {
       outlineUniforms.rain.value = weather.rain
       outlineUniforms.snow.value = weather.snow
       outlineUniforms.fallSeconds.value = timeSeconds
-      outlineUniforms.rainColor.value.copy(rainTone).lerp(shadow, night * NIGHT_FALL_SHARE)
-      outlineUniforms.snowColor.value.copy(snowTone).lerp(shadow, night * NIGHT_FALL_SHARE)
-      outlineUniforms.outlineColor.value.copy(shadow).lerp(fogColor(night, fogged), weather.fog * FOGGED_OUTLINE_SHARE)
+      atNight(outlineUniforms.rainColor.value.copy(rainTone), night * NIGHT_FALL_SHARE)
+      atNight(outlineUniforms.snowColor.value.copy(snowTone), night * NIGHT_FALL_SHARE)
+      atNight(outlineUniforms.outlineColor.value.copy(shadow), night).lerp(fogColor(night, fogged), weather.fog * FOGGED_OUTLINE_SHARE)
     },
     render(scene, camera, shift) {
       const perArtPixel = upscaleUniforms.devicePixelsPerArtPixel.value

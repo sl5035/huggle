@@ -5,12 +5,13 @@ import type { Daylight } from "../life/daylight"
 import type { Weather } from "../life/weather"
 import { linearColor } from "../meshing/color"
 
-/**
- * How far sunlit faces lean toward gold as the sun touches the horizon, and everything toward shadow purple at full
- * dark. The mixes are in linear light, where a share looks smaller than it is.
- */
+/** How far sunlit faces lean toward gold as the sun touches the horizon. The mix is in linear light, where a share looks smaller. */
 const GOLDEN_SHARE = 0.6
-const NIGHT_SHARE = 0.8
+/** At full dark each colour keeps this much of its light, in the night sky's blue with this much of its own hue left. */
+const NIGHT_LIGHT = 0.3
+const NIGHT_OWN_SHARE = 0.1
+/** Below this spread between its channels a colour on its way into the night is taken as grey, with no hue left to hold. */
+const GREY_SPREAD = 0.0001
 /** Under a full overcast, the steps of light close this far toward a dim one, as the sky lights everything from all round. */
 const CLOUD_FLATTEN = 0.7
 const CLOUD_SHADE = 0.2
@@ -36,11 +37,50 @@ export function toneColor(name: ToneName): THREE.Color {
 }
 
 const DAY_FOG = toneColor("fog")
-const NIGHT_FOG = toneColor("skyNight")
+const NIGHT_SKY = toneColor("skyNight")
+const LIGHTNESS = { r: 0.2126, g: 0.7152, b: 0.0722 } as const
 
-/** The colour of fog at a share of the night: pale lavender by day, the night sky's purple after dark. */
+function lightnessOf(color: THREE.Color): number {
+  return LIGHTNESS.r * color.r + LIGHTNESS.g * color.g + LIGHTNESS.b * color.b
+}
+
+/** The night sky's blue at a lightness of one. */
+const NIGHT_BLUE = NIGHT_SKY.clone().multiplyScalar(1 / lightnessOf(NIGHT_SKY))
+
+function moonlit(own: number, blue: number, lightness: number): number {
+  return (blue * lightness + (own - blue * lightness) * NIGHT_OWN_SHARE) * NIGHT_LIGHT
+}
+
+function spreadOf(red: number, green: number, blue: number): number {
+  return Math.max(red, green, blue) - Math.min(red, green, blue)
+}
+
+function held(channel: number, middle: number, scale: number): number {
+  return THREE.MathUtils.clamp(middle + (channel - middle) * scale, 0, 1)
+}
+
+/**
+ * Turns a colour as far into the night as its share says, as the toon material turns every surface: toward its own
+ * lightness in the night's blue, and on the way there as far from grey as the greyer of its two ends.
+ */
+export function atNight(color: THREE.Color, night: number): THREE.Color {
+  const { r, g, b } = color
+  const lightness = lightnessOf(color)
+  const nightR = moonlit(r, NIGHT_BLUE.r, lightness)
+  const nightG = moonlit(g, NIGHT_BLUE.g, lightness)
+  const nightB = moonlit(b, NIGHT_BLUE.b, lightness)
+  const duskR = r + (nightR - r) * night
+  const duskG = g + (nightG - g) * night
+  const duskB = b + (nightB - b) * night
+  const wanted = Math.min(spreadOf(r, g, b), spreadOf(nightR, nightG, nightB))
+  const middle = (Math.max(duskR, duskG, duskB) + Math.min(duskR, duskG, duskB)) / 2
+  const scale = Math.max(wanted / Math.max(spreadOf(duskR, duskG, duskB), GREY_SPREAD), 1)
+  return color.setRGB(held(duskR, middle, scale), held(duskG, middle, scale), held(duskB, middle, scale), THREE.LinearSRGBColorSpace)
+}
+
+/** The colour of fog at a share of the night: pale lavender by day, the night sky's blue after dark. */
 export function fogColor(night: number, into: THREE.Color): THREE.Color {
-  return into.copy(DAY_FOG).lerp(NIGHT_FOG, night * NIGHT_FOG_SHARE)
+  return into.copy(DAY_FOG).lerp(NIGHT_SKY, night * NIGHT_FOG_SHARE)
 }
 
 export interface ToonMaterial {
@@ -54,7 +94,7 @@ export interface ToonMaterial {
 
 /**
  * Flat colour in four steps of light, the darker steps mixed toward shadow purple, leaning gold at the ends of the day
- * and purple after dark, when windows and lamps light up, and flattened, snowed on, wet or fogged as the weather has it.
+ * and deep blue after dark, when windows and lamps light up, and flattened, snowed on, wet or fogged as the weather has it.
  * It also writes each pixel's normal to a second image, for the
  * outline pass. metersPerArtPixel is shared with the renderer that sets it. On an instanced mesh, each copy is placed
  * by its matrix and tinted by its colour.
@@ -65,6 +105,7 @@ export function createToonMaterial(metersPerArtPixel: THREE.IUniform<number>): T
     shadowColor: { value: new THREE.Color(PALETTE.shadowPurple) },
     goldenColor: { value: toneColor("lightGolden") },
     glowColor: { value: new THREE.Color(PALETTE.windowGlow) },
+    nightBlue: { value: NIGHT_BLUE },
     golden: { value: 0 },
     night: { value: 0 },
     windowsLit: { value: 0 },
@@ -121,6 +162,7 @@ export function createToonMaterial(metersPerArtPixel: THREE.IUniform<number>): T
       uniform vec3 shadowColor;
       uniform vec3 goldenColor;
       uniform vec3 glowColor;
+      uniform vec3 nightBlue;
       uniform float golden;
       uniform float night;
       uniform float windowsLit;
@@ -136,6 +178,9 @@ export function createToonMaterial(metersPerArtPixel: THREE.IUniform<number>): T
       in float surfaceHeight;
       layout(location = 0) out vec4 outColor;
       layout(location = 1) out vec4 outNormal;
+      float spreadOf(vec3 color) {
+        return max(max(color.r, color.g), color.b) - min(min(color.r, color.g), color.b);
+      }
       void main() {
         vec3 normal = normalize(surfaceNormal);
         float light = dot(normal, sunDirection);
@@ -158,7 +203,14 @@ export function createToonMaterial(metersPerArtPixel: THREE.IUniform<number>): T
         float warm = clamp(1.0 + (base.r - base.b) * 4.0, 0.0, 1.0);
         vec3 color = mix(base, goldenColor, golden * ${GOLDEN_SHARE.toFixed(2)} * sunlit * warm);
         color = mix(color, shadowColor, shade);
-        color = mix(color, shadowColor, night * ${NIGHT_SHARE.toFixed(2)});
+        // Dark takes the colour out of things: each keeps its lightness in the night's blue, so the city keeps its shape.
+        // The way there from a warm colour passes grey, so dusk holds each as far from grey as the greyer of its ends.
+        float lightness = dot(color, vec3(${LIGHTNESS.r}, ${LIGHTNESS.g}, ${LIGHTNESS.b}));
+        vec3 moonlit = mix(nightBlue * lightness, color, ${NIGHT_OWN_SHARE.toFixed(2)}) * ${NIGHT_LIGHT.toFixed(2)};
+        vec3 dusk = mix(color, moonlit, night);
+        float middle = (max(max(dusk.r, dusk.g), dusk.b) + min(min(dusk.r, dusk.g), dusk.b)) * 0.5;
+        float scale = max(min(spreadOf(color), spreadOf(moonlit)) / max(spreadOf(dusk), ${GREY_SPREAD.toFixed(4)}), 1.0);
+        color = clamp(middle + (dusk - middle) * scale, 0.0, 1.0);
         // A glow of 255 is a lamp, in its own colour all night; 1 to 254 a window, lit once that share of windows is.
         float glowByte = floor(surfaceGlow * 255.0 + 0.5);
         if (windowsLit > 0.0 && glowByte > 254.5) color = surfaceColor;
