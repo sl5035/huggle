@@ -96,9 +96,15 @@ describe("pullBack", () => {
     return clockwise ? ring.reverse() : ring
   }
 
+  function pulledBack(ring: GroundPoint[], offsetOf: (from: GroundPoint, to: GroundPoint) => number): GroundPoint[] {
+    const pulled = pullBack(ring, false, offsetOf)
+    if (pulled === undefined) throw new Error("the ring could not step back")
+    return pulled
+  }
+
   it.each([false, true])("moves a front back square to itself, and nothing else (clockwise: %s)", (clockwise) => {
     const ring = rectangle(0, -20, 10, 0, clockwise)
-    const pulled = pullBack(ring, false, (from, to) => (from.z === 0 && to.z === 0 ? 4 : 0))
+    const pulled = pulledBack(ring, (from, to) => (from.z === 0 && to.z === 0 ? 4 : 0))
     expect(pulled).toHaveLength(ring.length)
     expect(Math.abs(twiceSignedArea(pulled)) / 2).toBeCloseTo(10 * 16, 9)
     for (const [index, point] of pulled.entries()) {
@@ -109,7 +115,7 @@ describe("pullBack", () => {
   })
 
   it("moves a corner back from both its streets", () => {
-    const pulled = pullBack(rectangle(0, -20, 10, 0), false, (from, to) =>
+    const pulled = pulledBack(rectangle(0, -20, 10, 0), (from, to) =>
       (from.z === 0 && to.z === 0) || (from.x === 10 && to.x === 10) ? 3 : 0
     )
     expect(pulled).toContainEqual({ x: 7, z: -3 })
@@ -118,16 +124,16 @@ describe("pullBack", () => {
 
   it("keeps the wall two row houses share lined up when both step back from their street", () => {
     const front = (from: GroundPoint, to: GroundPoint): number => (from.z === 0 && to.z === 0 ? 4 : 0)
-    const west = pullBack(rectangle(0, -20, 8, 0), false, front)
-    const east = pullBack(rectangle(8, -20, 15, 0, true), false, front)
+    const west = pulledBack(rectangle(0, -20, 8, 0), front)
+    const east = pulledBack(rectangle(8, -20, 15, 0, true), front)
     const onPartyWall = (ring: GroundPoint[]): GroundPoint[] => ring.filter(({ x }) => Math.abs(x - 8) < 1e-9).toSorted((a, b) => a.z - b.z)
     expect(onPartyWall(west).slice(0, 2)).toEqual(onPartyWall(east).slice(0, 2))
     expect(onPartyWall(west).at(-1)?.z).toBeCloseTo(-4, 9)
   })
 
-  it("leaves a building as it was when it has no front, or stepping back would turn it inside out", () => {
+  it("leaves a building as it was when it has no front, and gives nothing when stepping back would turn it inside out", () => {
     const ring = rectangle(0, -5, 10, 0)
     expect(pullBack(ring, false, () => 0)).toEqual(ring)
-    expect(pullBack(ring, false, () => 4)).toEqual(ring)
+    expect(pullBack(ring, false, () => 4)).toBeUndefined()
   })
 })

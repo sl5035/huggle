@@ -25,13 +25,8 @@ function groundShare(summary: ScreenshotSummary): number {
 }
 
 // Three places built from OpenStreetMap and Overture alone, each at one on a clear Wednesday afternoon in its own time
-// zone: a city mapped in depth, one mapped in depth in another script, and one mapped thinly. Shimokitazawa's lanes are
-// 4 to 6 m between fronts of three storeys, so from this pitch its roofs cover all but 5% of the street view.
-for (const { place, leastGroundShare } of [
-  { place: "west-village", leastGroundShare: 0.15 },
-  { place: "shimokitazawa", leastGroundShare: 0.03 },
-  { place: "yaba", leastGroundShare: 0.15 }
-] as const) {
+// zone: a city mapped in depth, one mapped in depth in another script, and one mapped thinly.
+for (const place of ["west-village", "shimokitazawa", "yaba"] as const) {
   test(`${place}, built from global data alone, at street and neighbourhood zoom`, async ({ page }) => {
     const lively = `/?place=${place}&still&date=2026-06-10&hour=13&weather=clear`
     const empty = `/?place=${place}&empty&date=2026-06-10&hour=13&weather=clear`
@@ -45,7 +40,7 @@ for (const { place, leastGroundShare } of [
       await reach()
       await page.screenshot({ path: `screenshots/${name}.png` })
       const summary = await summarizeView(page)
-      expect(groundShare(summary), `${name}: the share of the view that is ground`).toBeGreaterThan(leastGroundShare)
+      expect(groundShare(summary), `${name}: the share of the view that is ground`).toBeGreaterThan(0.15)
       const neutral = Object.entries(summary.colorCounts).filter(([hex]) => isNeutral(hex))
       expect(neutral, `${name}: no pixel should be grey or black`).toEqual([])
 

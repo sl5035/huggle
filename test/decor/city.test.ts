@@ -191,3 +191,66 @@ describe("planCity", () => {
     expect(plan.blocks.every(({ tone }) => tone === "wallStone" || tone === "trim")).toBe(true)
   })
 })
+
+/** The drawn outline of each building's roof, as the rectangle it spans: west, north, east, south. */
+function roofSpans(plan: ReturnType<typeof planCity>): [number, number, number, number][] {
+  return plan.roofs.map(({ rings }) => {
+    const outer = rings[0] ?? []
+    const xs = outer.map(({ x }) => x)
+    const zs = outer.map(({ z }) => z)
+    return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]
+  })
+}
+
+describe("planCity, where buildings stand close", () => {
+  it("does not stand back a wall that faces its neighbour, even with a street beyond", () => {
+    // Two houses a metre apart, both facing a street to the south: the walls between them face a house, not the street.
+    const plan = planCity(
+      madeUpArea([
+        road("way/1", "residential", [
+          { x: -90, z: 0 },
+          { x: 90, z: 0 }
+        ]),
+        building("way/10", rectangle(0, -16, 8, -6), 9),
+        building("way/11", rectangle(9, -16, 17, -6), 9)
+      ]),
+      WASHINGTON_SQUARE_ARCH
+    )
+    const [west, east] = roofSpans(plan)
+    expect(west?.[2]).toBeCloseTo(8, 6)
+    expect(east?.[0]).toBeCloseTo(9, 6)
+    expect(west?.[3]).toBeCloseTo(-10, 6)
+    expect(east?.[3]).toBeCloseTo(-10, 6)
+  })
+
+  it("stands a small house with lanes on three sides back as far as it can and keep half its floor", () => {
+    const lane = (points: { x: number; z: number }[]): unknown => road(`way/${points[0]?.x}`, "service", points)
+    const plan = planCity(
+      madeUpArea([
+        lane([
+          { x: -20, z: 3 },
+          { x: 30, z: 3 }
+        ]),
+        lane([
+          { x: -3, z: 3 },
+          { x: -3, z: -30 }
+        ]),
+        lane([
+          { x: 11, z: 3 },
+          { x: 11, z: -30 }
+        ]),
+        building("way/10", rectangle(0, -10, 8, 0), 7)
+      ]),
+      WASHINGTON_SQUARE_ARCH
+    )
+    const [span] = roofSpans(plan)
+    if (span === undefined) throw new Error("no roof planned")
+    const [west, north, east, south] = span
+    const back = west
+    expect(back).toBeGreaterThan(0)
+    expect(8 - east).toBeCloseTo(back, 6)
+    expect(-south).toBeCloseTo(back, 6)
+    expect(north).toBeCloseTo(-10, 6)
+    expect((east - west) * (south - north)).toBeGreaterThanOrEqual(40)
+  })
+})
